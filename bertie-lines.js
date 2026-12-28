@@ -77,10 +77,10 @@ export function randomBingoCall(letter) {
 export const ENDINGS = {
   win: {
     heading: 'BINGO!',
-    story: 'The hall doors burst open in a spray of snow. Grandma Bertie glides in riding her own front door — brass knob gleaming, scarf trailing, purse on her arm — and leans it against the wall. Doris sips her tea: "Cutting it close, aren\'t we?" Mr. Henderson calls the first number — her number. BINGO.',
+    story: 'The hall doors burst open in a spray of snow. Grandma Bertie glides in riding her own front door, brass knob gleaming, scarf trailing, purse on her arm, and leans it against the wall. Doris sips her tea: "Cutting it close, aren\'t we?" Mr. Henderson calls the first number. Her number. BINGO.',
   },
   late: {
     heading: 'BINGO! (Fashionably Late)',
-    story: 'Bertie skids into the last seat on her front door as Mr. Henderson calls the final game. Doris leans over: "You missed everything — and is that your front door?" Bertie picks up her dauber. "Did I? And yes." BINGO.',
+    story: 'Bertie skids into the last seat on her front door as Mr. Henderson calls the final game. Doris leans over: "You missed everything. And is that your front door?" Bertie picks up her dauber. "Did I? And yes." BINGO.',
   },
 };

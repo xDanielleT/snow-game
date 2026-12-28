@@ -823,7 +823,7 @@ function showPanel(heading, text, button, points = null, mode = 'start', medal =
   boardsButton.textContent = `Boards (${progress.crystals.toLocaleString()})`;
   showGoals();
   toast.hidden = true;
-  hideSubtitle();
+  if (mode !== 'finish') hideSubtitle(); // her ending line finishes over the panel
   panel.hidden = false;
   hud.hidden = true;
   jumpButton.hidden = true;
@@ -867,6 +867,20 @@ function showSubtitle(text, ms = 3200) {
 function hideSubtitle() {
   clearTimeout(subtitleTimer);
   subtitle.hidden = true;
+}
+
+// Bertie says a recorded line out loud, subtitled for exactly as long as
+// she is speaking. Story lines subtitle even when muted; dropped flavor
+// quips stay silent and unsubtitled so she never chatters.
+function bertieSays(id, opts = {}) {
+  const result = sound.speakClip(id, {
+    ...opts,
+    onStart: (text, seconds) => showSubtitle(text, seconds * 1000 + 450),
+  });
+  if (!result.spoken && !result.queued && !opts.flavor) {
+    showSubtitle(result.text, result.seconds * 1000 + 450);
+  }
+  return result;
 }
 
 function addPoints(points) {
@@ -1006,7 +1020,7 @@ function zoneAt(metres) {
 const STORY_TEXTS = [
   [150, 'Phyllis (text): Doris is ordering tea. TEA, Bertie.'],
   [565, "Young Tonya (text): heard you're snowboarding?? iconic"],
-  [865, "Clarence (text): Statistically, you won't make it. — Clarence"],
+  [865, "Clarence (text): Statistically, you won't make it. - Clarence"],
   [1045, 'Phyllis (text): Henderson just picked up the microphone.'],
 ];
 let storyTexts = [];
@@ -1015,7 +1029,11 @@ function updateZone(dt) {
   const zone = zoneAt(distance);
   if (zone !== zoneNow) {
     zoneNow = zone;
-    if (playing) tell(`${zone.name} — ${zone.beat}`);
+    if (playing) {
+      tell(`${zone.name}: ${zone.beat}`);
+      if (zone.name === 'The Park') bertieSays('park');
+      if (zone.name === 'Main Street') bertieSays('mainstreet');
+    }
   }
   const ease = 1 - Math.exp(-0.9 * dt);
   scene.fog.color.lerp(zoneColor.set(zone.haze), ease);
@@ -1241,8 +1259,8 @@ function start() {
   // Her opening line, spoken and subtitled. This runs inside the Start /
   // Ride Again click, so the browser lets her voice through; the door
   // bursts a beat later while she is still declaring it.
-  sound.speakLine('Doris is not taking my seat!');
-  showSubtitle('Doris is not taking my seat!', 3400);
+  sound.resetVoice();
+  bertieSays('opening', { priority: 3, force: true });
 }
 
 function layOutHill() {
@@ -1276,7 +1294,8 @@ function takeHit(reason, tree = null) {
   emitBurst(110, WHITE, 2.5);
   effects.crash(rider.position.x, riderHeight);
   sound.play.hurt();
-  announce(say('stumble'));
+  const stumbleLine = bertieSays('stumble', { flavor: true, priority: 1 });
+  announce(stumbleLine.spoken ? 'I meant to do that.' : say('stumble'));
   showScore();
 }
 
@@ -1295,6 +1314,8 @@ function beginArrival(kind, showEndingPanel) {
     fromX: rider.position.x,
     toX: THREE.MathUtils.clamp(rider.position.x, -4, 4), // centre aisle, clear of the tables
     stopped: false,
+    entrySaid: false,
+    endingSaid: false,
     revealT: 0,
     panelShown: false,
     showPanel: showEndingPanel,
@@ -1475,7 +1496,8 @@ function endGrind(jumped, steer) {
   count('rails');
   if (trick.name === 'Boardslide') count('boardslides');
   sound.play.trick(combo);
-  announce(`${say('trick')} +${points}`);
+  const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
+  announce(`${trickLine.spoken ? 'Still got it!' : say('trick')} +${points}`);
 }
 
 // Scores a trick with the combo it belongs to, and rewards bonus race time!
@@ -1576,7 +1598,8 @@ function land(ground) {
   if (jump.grab >= 0.25) count('methods');
   if (jump.coffin && jump.flip > 0 && jump.grab >= 0.25) count('signature');
   count('landings');
-  announce(`${say('trick')} +${points}`);
+  const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
+  announce(`${trickLine.spoken ? 'Still got it!' : say('trick')} +${points}`);
   emitBurst(70, GOLD, 3);
   effects.trick(rider.position.x, ground, combo);
   sound.play.trick(combo);
@@ -1803,11 +1826,11 @@ function step(dt) {
     clockBonusFlash = Math.max(0, clockBonusFlash - dt);
     if (timeLeft <= 10 && !lowTimeWarned) {
       lowTimeWarned = true;
-      tell(say('lowTime'));
+      bertieSays('lowtime');
     }
     if (distance >= FINISH_DISTANCE - 180 && !nearHallWarned) {
       nearHallWarned = true;
-      tell(say('nearHall'));
+      bertieSays('nearhall');
     }
     if (storyTexts.length && distance >= storyTexts[0][0]) {
       tell(storyTexts.shift()[1]);
@@ -1920,6 +1943,10 @@ function step(dt) {
         : u * u * (3 - 2 * u); // longer late glide: smooth in and out
       const before = distance;
       distance = Math.min(HALL_STOP_DISTANCE, THREE.MathUtils.lerp(arrival.from, arrival.to, glide));
+      if (!arrival.entrySaid && distance >= FINISH_DISTANCE + 3) {
+        arrival.entrySaid = true;
+        bertieSays('hallentry', { priority: 3, force: true });
+      }
       speed = dt > 0 ? Math.max(0, (distance - before) / dt) : 0;
       rider.position.x = THREE.MathUtils.lerp(arrival.fromX, arrival.toX, glide);
       riderHeight = groundHeight(rider.position.x, -distance);
@@ -1931,7 +1958,6 @@ function step(dt) {
         // Clear the HUD away so the room — tables, regulars, Doris,
         // Henderson — is what she (and the player) is looking at
         hud.hidden = true;
-        hideSubtitle();
         tell('Doris sips her tea. “Cutting it close, aren’t we?”');
       }
     } else {
@@ -1940,7 +1966,11 @@ function step(dt) {
       speed = 0;
       riderHeight = groundHeight(rider.position.x, -distance);
       arrival.revealT += dt;
-      if (arrival.revealT >= 2.6) {
+      if (!arrival.endingSaid && arrival.revealT >= 1.5) {
+        arrival.endingSaid = true;
+        bertieSays(arrival.kind === 'win' ? 'win' : 'late', { priority: 3 });
+      }
+      if (arrival.revealT >= 3.6) {
         arrival.panelShown = true;
         arrival.showPanel();
       }
@@ -1986,6 +2016,7 @@ function step(dt) {
     emitBurst(90, ICE, 3.2);
     sound.play.checkpoint();
     announce(at < 600 ? 'Mr. Alvarez waves you through his yard! +12s' : 'Mama Lou waves you through her yard! +12s');
+    bertieSays(at < 600 ? 'checkpoint1' : 'checkpoint2');
   }, dt);
   finishGate.update(distance, dt);
   scenery.update(dt, distance);
@@ -2305,6 +2336,7 @@ if (import.meta.env.DEV) {
         panelShown: arrival.panelShown, toX: arrival.toX,
       },
       voice: sound.lastVoiceLine(),
+      voiceLog: sound.bertieVoiceLog(),
       audio: sound.soundState(),
       subtitle: subtitle.hidden ? null : subtitle.textContent,
       riderZ: rider.position.z, riderVisible: rider.visible,
@@ -2318,6 +2350,7 @@ if (import.meta.env.DEV) {
     setSpeed: (value) => { testSpeed = value; },
     setDistance: (value) => { distance = value; },
     fillHype: () => addHype(100),
+    sayClip: sound.speakClip,
     giveShield: () => { shield = true; },
     zones: () => ZONES.map((zone) => zone.name),
     measureSound: sound.measureSound,

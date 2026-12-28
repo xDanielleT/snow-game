@@ -6,7 +6,7 @@ export const BOARDS = [
   { id: 'hype', name: 'Ironing Board', price: 150, hue: 62, perk: 'Second Wind fills 30% faster', hype: 1.3 },
   { id: 'magnet', name: 'Window Shutter', price: 300, hue: 205, perk: 'Pulls in nearby bingo balls', magnet: true },
   { id: 'shield', name: 'Table Leaf', price: 500, hue: 150, perk: 'Starts each run with a Lucky Shield', shield: true },
-  { id: 'pop', name: 'Welcome Mat', price: 800, hue: 290, perk: 'Springy coir — jumps higher', pop: 0.9 },
+  { id: 'pop', name: 'Welcome Mat', price: 800, hue: 290, perk: 'Springy coir, jumps higher', pop: 0.9 },
 ];
 
 // scope "day" adds up over all runs today. scope "run" needs it done in one run.

@@ -1,8 +1,8 @@
-import { BERTIE_LINE_MP3_BASE64 } from './bertie-voice.js';
+import { BERTIE_CLIPS } from './bertie-voice.js';
 
-// Music and effects are made in code with the Web Audio API. Bertie's opening
-// line is one small embedded voice clip (bertie-voice.js) so she sounds like
-// a person on every phone, not each device's robotic speech synthesizer.
+// Music and effects are made in code with the Web Audio API. Bertie's lines
+// are small embedded voice clips (bertie-voice.js) so she sounds like a
+// person on every phone, not each device's robotic speech synthesizer.
 // Music: warm swung lo-fi hip-hop / jazz-hop beat (~84 BPM) with vinyl crackle, Rhodes 9th chords,
 // boom-bap drums, deep sub-bass, and an energetic beat lift during Powder Rush.
 
@@ -81,26 +81,41 @@ function pickVoice() {
 let lastVoice = null;
 export const lastVoiceLine = () => lastVoice;
 
-let voiceBuffer = null;
-let voiceBufferPromise = null;
-let voiceSource = null;
-let duckTimer = null;
+// Every line she actually spoke this run, in order (playtest/QA reads this).
+let voiceLog = [];
+export const bertieVoiceLog = () => [...voiceLog];
 
-// Decode Bertie's clip once, as soon as sound unlocks, so Start can play it
-// instantly inside the click.
-function loadVoiceClip() {
-  if (!audio || voiceBuffer || voiceBufferPromise) return voiceBufferPromise;
-  try {
-    const binary = atob(BERTIE_LINE_MP3_BASE64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    voiceBufferPromise = audio.decodeAudioData(bytes.buffer)
-      .then((buffer) => { voiceBuffer = buffer; return buffer; })
-      .catch(() => null); // fall back to speech synthesis below
-  } catch {
-    voiceBufferPromise = Promise.resolve(null);
-  }
-  return voiceBufferPromise;
+const voiceBuffers = new Map(); // clip id -> decoded AudioBuffer
+let voiceLoadPromise = null;
+let voiceSource = null;
+let voiceCurrent = null; // { id, priority, flavor, endsAt }
+let voiceQueued = null; // one pending line max, so she never chatters
+let lastFlavorAt = -Infinity; // audio-clock seconds of last trick/stumble line
+let lastVoiceEndAt = -Infinity;
+let duckTimer = null;
+const FLAVOR_COOLDOWN = 12; // seconds between trick/stumble quips
+const FLAVOR_GAP = 5; // quiet seconds after any line before a quip may fire
+
+const voiceNow = () => (audio ? audio.currentTime : performance.now() / 1000);
+
+// Decode all of Bertie's clips as soon as sound unlocks, so any line can
+// play instantly when its moment comes.
+function loadVoiceClips() {
+  if (!audio || voiceLoadPromise) return voiceLoadPromise;
+  const jobs = Object.entries(BERTIE_CLIPS).map(([id, clip]) => {
+    try {
+      const binary = atob(clip.mp3);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return audio.decodeAudioData(bytes.buffer)
+        .then((buffer) => { voiceBuffers.set(id, buffer); })
+        .catch(() => { /* subtitle still carries that line */ });
+    } catch {
+      return Promise.resolve();
+    }
+  });
+  voiceLoadPromise = Promise.all(jobs);
+  return voiceLoadPromise;
 }
 
 // Dip the music under Bertie's line, then bring it back.
@@ -111,55 +126,122 @@ function duckMusic(seconds) {
   music.gain.setTargetAtTime(musicLevel() * 0.32, now, 0.06);
   clearTimeout(duckTimer);
   duckTimer = setTimeout(() => {
-    if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.25);
+    if (audio && music && !voiceCurrent) {
+      music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.25);
+    }
   }, Math.max(300, seconds * 1000 - 250));
 }
 
-function stopVoiceClip() {
+function stopVoiceSource() {
   if (voiceSource) {
     try { voiceSource.stop(); } catch { /* already stopped */ }
     voiceSource = null;
   }
+  voiceCurrent = null;
   clearTimeout(duckTimer);
   if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.15);
 }
 
-// Speaks one line as Bertie. Called from the Start/Ride Again click so the
-// browser's user-gesture rules are satisfied; respects the sound toggle.
-// The embedded clip is the voice; speech synthesis is only a fallback.
-export function speakLine(text) {
-  lastVoice = { text, spoken: false, voice: null, source: null, muted };
+function playClipNow(id, { priority, flavor, onStart }) {
+  const clip = BERTIE_CLIPS[id];
+  const buffer = voiceBuffers.get(id);
+  if (!clip || !buffer || !audio) return false;
   try { window.speechSynthesis?.cancel(); } catch { /* no synth */ }
-  stopVoiceClip();
-  if (muted) return false;
-  if (audio && voiceBuffer) {
-    try {
-      const source = audio.createBufferSource();
-      source.buffer = voiceBuffer;
-      const level = makeGain(1.15, master);
-      source.connect(level);
-      source.onended = () => { if (voiceSource === source) voiceSource = null; };
-      voiceSource = source;
-      duckMusic(voiceBuffer.duration);
-      source.start();
-      lastVoice.spoken = true;
-      lastVoice.source = 'clip';
-      lastVoice.voice = 'Bertie (recorded clip)';
-      return true;
-    } catch { /* fall through to synthesis */ }
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  const level = makeGain(1.15, master);
+  source.connect(level);
+  voiceSource = source;
+  voiceCurrent = { id, priority, flavor, endsAt: audio.currentTime + buffer.duration };
+  if (flavor) lastFlavorAt = audio.currentTime;
+  duckMusic(buffer.duration);
+  source.onended = () => {
+    if (voiceSource !== source) return; // interrupted on purpose
+    voiceSource = null;
+    voiceCurrent = null;
+    lastVoiceEndAt = voiceNow();
+    const next = voiceQueued;
+    voiceQueued = null;
+    if (next && !muted) playClipNow(next.id, next);
+    else if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.25);
+  };
+  source.start();
+  lastVoice = {
+    id, text: clip.text, spoken: true, voice: 'Bertie (recorded clip)',
+    source: 'clip', muted, seconds: buffer.duration,
+  };
+  voiceLog.push({ id, text: clip.text, at: +audio.currentTime.toFixed(2) });
+  onStart?.(clip.text, buffer.duration);
+  return true;
+}
+
+// Speak one of Bertie's recorded lines by id (see bertie-voice.js).
+// Story lines (priority 2+) queue behind a line already playing, one deep,
+// so they land in order without overlapping. Flavor quips (trick/stumble)
+// only fire into silence and at most once per FLAVOR_COOLDOWN, so she talks
+// through the run without chattering. force interrupts a flavor quip.
+// onStart(text, seconds) fires when the line actually starts, for subtitles.
+// Returns { spoken, queued, dropped, seconds, text }.
+export function speakClip(id, { priority = 2, flavor = false, force = false, onStart = null } = {}) {
+  const clip = BERTIE_CLIPS[id];
+  if (!clip) return { spoken: false, queued: false, dropped: true, seconds: 0, text: '' };
+  const result = { spoken: false, queued: false, dropped: false, seconds: clip.seconds, text: clip.text };
+  if (muted) {
+    lastVoice = { id, text: clip.text, spoken: false, voice: null, source: null, muted };
+    return result;
   }
-  // Clip not decoded yet (first Start on a slow phone): decode, then play if
-  // she is still in the doorway moment; synthesis covers a decode failure.
-  if (audio && voiceBufferPromise) {
-    voiceBufferPromise.then((buffer) => {
-      if (buffer && !muted && lastVoice?.text === text && !lastVoice.spoken) speakLine(text);
+  if (!audio) { result.dropped = true; return result; }
+  loadVoiceClips();
+  if (!voiceBuffers.has(id)) {
+    // Still decoding (first seconds on a slow phone): play when ready if
+    // nothing more important has taken her voice since.
+    voiceLoadPromise?.then(() => {
+      if (!muted && voiceBuffers.has(id) && !voiceCurrent) {
+        playClipNow(id, { priority, flavor, onStart });
+      }
     });
-    lastVoice.source = 'clip-pending';
-    return true;
+    result.queued = true;
+    return result;
   }
+  const now = voiceNow();
+  if (flavor) {
+    const busy = Boolean(voiceCurrent) || Boolean(voiceQueued);
+    if (busy || now - lastFlavorAt < FLAVOR_COOLDOWN || now - lastVoiceEndAt < FLAVOR_GAP) {
+      result.dropped = true;
+      return result;
+    }
+  }
+  if (voiceCurrent) {
+    if (force && voiceCurrent.flavor) {
+      stopVoiceSource();
+    } else if (!flavor && (!voiceQueued || priority > voiceQueued.priority)) {
+      voiceQueued = { id, priority, flavor, onStart };
+      result.queued = true;
+      return result;
+    } else {
+      result.dropped = true;
+      return result;
+    }
+  }
+  result.spoken = playClipNow(id, { priority, flavor, onStart });
+  if (!result.spoken) result.dropped = true;
+  return result;
+}
+
+// Speaks a line by its exact text (the opening declaration). The embedded
+// clip is the voice; speech synthesis is only a decode-failure fallback.
+export function speakLine(text) {
+  const id = Object.keys(BERTIE_CLIPS).find((key) => BERTIE_CLIPS[key].text === text);
+  if (id) {
+    const result = speakClip(id, { priority: 3, force: true });
+    if (result.spoken || result.queued || muted) return result.spoken || result.queued;
+  }
+  lastVoice = { text, spoken: false, voice: null, source: null, muted };
+  if (muted) return false;
   try {
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice();
     if (voice) {
@@ -183,8 +265,18 @@ export function speakLine(text) {
 }
 
 export function cancelVoice() {
-  stopVoiceClip();
+  voiceQueued = null;
+  stopVoiceSource();
   try { window.speechSynthesis?.cancel(); } catch { /* nothing to cancel */ }
+}
+
+// New run: she starts fresh, no leftover queue, cooldowns, or log.
+export function resetVoice() {
+  cancelVoice();
+  voiceLog = [];
+  lastFlavorAt = -Infinity;
+  lastVoiceEndAt = -Infinity;
+  lastVoice = null;
 }
 
 function makeGain(value, target) {
@@ -259,7 +351,7 @@ let pauseIntent = false;
 export function unlockSound() {
   if (audio) {
     if (!pauseIntent) audio.resume();
-    loadVoiceClip();
+    loadVoiceClips();
     return;
   }
   // iPhone: without a playback audio session, Web Audio is silenced by the
@@ -298,7 +390,7 @@ export function unlockSound() {
   wind = makeHiss('bandpass', 400, 0.6);
   carve = makeHiss('bandpass', 2600, 0.8);
   crackle = startVinylCrackle();
-  loadVoiceClip();
+  loadVoiceClips();
   nextStepTime = audio.currentTime + 0.08;
   setInterval(scheduleMusic, 40);
 }
@@ -323,7 +415,10 @@ export function soundState() {
     muted,
     scene: musicScene,
     musicGain: music ? +music.gain.value.toFixed(3) : null,
-    voiceClipReady: Boolean(voiceBuffer),
+    voiceClipReady: voiceBuffers.has('opening'),
+    voiceClipsReady: voiceBuffers.size,
+    voiceBusy: voiceCurrent?.id ?? null,
+    voiceQueued: voiceQueued?.id ?? null,
   };
 }
 

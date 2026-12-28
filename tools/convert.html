@@ -1,0 +1,44 @@
+<!doctype html><title>Convert Mixamo moves</title>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+const files = { land: 'Falling To Landing', cheer: 'Cheering', flail: 'Falling From Losing Balance' };
+const keys = ['hipU', 'lean', 'side', 'leftN', 'leftU', 'leftT', 'rightN', 'rightU', 'rightT'];
+const fps = 15;
+const moves = {};
+for (const [name, file] of Object.entries(files)) {
+  const model = await new FBXLoader().loadAsync(`/tools/mixamo/${encodeURIComponent(file)}.fbx`);
+  const bone = (part) => { let found; model.traverse((n) => { if (n.name === `mixamorig${part}`) found ??= n; }); return found; };
+  const at = (part) => bone(part).getWorldPosition(new THREE.Vector3());
+  model.updateMatrixWorld(true);
+  const height = at('Head').y;
+  const clip = model.animations.reduce((a, b) => (b.duration > a.duration ? b : a));
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(clip).play();
+  const frames = [];
+  for (let i = 0; i <= Math.floor(clip.duration * fps - 0.01); i++) {
+    mixer.setTime(i / fps);
+    model.updateMatrixWorld(true);
+    // Measure everything from the chest: which way is up the spine, and which way it faces
+    const up = at('Neck').sub(at('Hips')).normalize();
+    const left = at('LeftArm').sub(at('RightArm')).normalize();
+    const front = new THREE.Vector3().crossVectors(left, up).normalize();
+    left.crossVectors(up, front);
+    const flat = front.clone().setY(0).normalize();
+    const row = [
+      (at('Hips').y / height) * 27,
+      THREE.MathUtils.radToDeg(Math.atan2(up.dot(flat), up.y)),
+      THREE.MathUtils.radToDeg(Math.asin(-up.dot(new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), flat)))),
+    ];
+    for (const side of ['Left', 'Right']) {
+      const shoulder = at(`${side}Arm`);
+      const arm = shoulder.distanceTo(at(`${side}ForeArm`)) + at(`${side}ForeArm`).distanceTo(at(`${side}Hand`));
+      const hand = at(`${side}Hand`).sub(shoulder).divideScalar(arm);
+      row.push(-hand.dot(left), hand.dot(up), hand.dot(front));
+    }
+    frames.push(row.map((v) => +v.toFixed(2)));
+  }
+  moves[name] = { fps, keys, frames };
+}
+window.moves = moves;
+</script>

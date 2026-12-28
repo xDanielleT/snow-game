@@ -149,15 +149,73 @@ function makeScarfTexture() {
   return tex;
 }
 
+function makeDoorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  // Rich warm painted/stained solid-oak front door base
+  ctx.fillStyle = '#8b4a26';
+  ctx.fillRect(0, 0, 256, 512);
+  // Subtle wood grain lines
+  ctx.strokeStyle = 'rgba(54, 24, 10, 0.25)';
+  ctx.lineWidth = 2;
+  for (let x = 6; x < 256; x += 9) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + Math.sin(x) * 3, 512);
+    ctx.stroke();
+  }
+  // Classic 4-panel raised front-door molding
+  const drawPanel = (x, y, w, h) => {
+    ctx.fillStyle = '#6f371a';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#b66c3e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+    ctx.fillStyle = '#824321';
+    ctx.fillRect(x + 12, y + 12, w - 24, h - 24);
+  };
+  drawPanel(28, 36, 88, 176);
+  drawPanel(140, 36, 88, 176);
+  drawPanel(28, 286, 88, 188);
+  drawPanel(140, 286, 88, 188);
+  // Crisp brass house-number plaque near the nose ("42")
+  ctx.fillStyle = '#e8b638';
+  ctx.fillRect(94, 224, 68, 44);
+  ctx.strokeStyle = '#5c3a0e';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(94, 224, 68, 44);
+  ctx.fillStyle = '#1f140a';
+  ctx.font = '700 28px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('42', 128, 247);
+  // Outer door frame trim
+  ctx.strokeStyle = '#4e240f';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 502);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function styleRider(model) {
   let headBone = null;
   let chestBone = null;
   let leftForearm = null;
+  let boardBone = null;
   model.traverse((node) => {
     if (node.isBone) {
       if (/^spine\.?006(_\d+)?$/i.test(node.name)) headBone = node;
       if (/^spine\.?003(_\d+)?$/i.test(node.name)) chestBone = node;
       if (/^forearm\.?L(_\d+)?$/i.test(node.name)) leftForearm = node;
+      if (/^Snowboard(_\d+)?$/i.test(node.name)) boardBone = node;
+    }
+    if (node.isMesh && node.name === 'Object_9') {
+      // Hide the old pink plastic snowboard — Grandma Bertie rides her ripped-off Front Door!
+      node.visible = false;
     }
     if (node.isMesh && node.name !== 'Object_9' && !node.material.transparent && node.material.map) {
       recolorRiderTexture(node.material);
@@ -165,6 +223,48 @@ export function styleRider(model) {
   });
 
   if (!headBone) return { update() {} };
+
+  // Attach Grandma Bertie's 3D Solid-Oak Front Door (with brass doorknob & torn hinges!) to the Snowboard bone
+  if (boardBone) {
+    const doorGroup = new THREE.Group();
+    doorGroup.name = 'FrontDoorBoard';
+    const doorMat = new THREE.MeshStandardMaterial({ map: makeDoorTexture(), roughness: 0.62, metalness: 0.08 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#f2be35', roughness: 0.25, metalness: 0.88 });
+    const darkStrap = new THREE.MeshStandardMaterial({ color: '#241a28', roughness: 0.7 });
+
+    // Door slab: aligned along the board's X axis (Snowboard bone faces sideways in rest pose)
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.075, 0.56), doorMat);
+    slab.position.set(0, 0.04, 0);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    doorGroup.add(slab);
+
+    // 3D Brass Doorknob + escutcheon backplate sticking up on the right edge!
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.09), brassMat);
+    plate.position.set(0.18, 0.082, 0.21);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 10), brassMat);
+    stem.position.set(0.18, 0.115, 0.21);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), brassMat);
+    knob.position.set(0.18, 0.16, 0.21);
+    knob.castShadow = true;
+    doorGroup.add(plate, stem, knob);
+
+    // Three brass door hinges along the opposite edge (still bent from ripping it off the doorframe!)
+    for (const hx of [-0.56, 0, 0.56]) {
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.06), brassMat);
+      hinge.position.set(hx, 0.06, -0.285);
+      doorGroup.add(hinge);
+    }
+
+    // Two dark boot-binding straps bolted across the door
+    for (const bx of [-0.26, 0.28]) {
+      const binding = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.34), darkStrap);
+      binding.position.set(bx, 0.09, 0);
+      doorGroup.add(binding);
+    }
+
+    boardBone.add(doorGroup);
+  }
 
   // Grandma Bertie's signature silver-grey hair, gold jewelry, warm brown skin, scarf & lucky purse
   const silverHairMat = new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.58, metalness: 0.08 });

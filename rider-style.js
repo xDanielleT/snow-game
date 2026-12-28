@@ -1,8 +1,8 @@
-// Restyles the rider into a Black female pro snowboarder without altering the GLB skeleton
-// or breaking any animations:
-// - Repaints the outfit, boots, mirrored rose-gold goggles, cream knit beanie, and rich brown skin.
-// - Attaches sculpted 3D box braids with metallic gold cuffs & gold hoop earrings to the head bone,
-//   with dynamic wind & carve sway.
+// Restyles the rider into Grandma Bertie (short for Alberta) — spunky Black grandma pro snowboarder:
+// - Silver-grey box braids & bun peeking out under her cozy cream knit beanie
+// - Gold-rimmed glasses, rich warm brown skin, berry-plum winter coat & charcoal snow pants
+// - Long trailing knitted burgundy-and-gold scarf with live wind flutter
+// - Lucky quilted bingo purse slung on her arm (she refuses to put it down!)
 import * as THREE from 'three';
 
 function rgbToHsl(r, g, b) {
@@ -44,21 +44,20 @@ function recolorRiderTexture(material) {
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
-      // Skip pure black UV gutter padding
       if (r < 8 && g < 8 && b < 8) continue;
 
       const [hue, sat, lum] = rgbToHsl(r, g, b);
 
-      // 1. Mirrored rose-gold / sunset amber pro goggles lens (u: 0.54..0.69, v: 0.40..0.68)
+      // 1. Tinted rose-gold pro glasses/goggles lens
       if (u > 0.54 && u < 0.69 && v > 0.40 && v < 0.68 && (g > r || lum > 0.06)) {
         const t = THREE.MathUtils.clamp((v - 0.41) / 0.26, 0, 1);
-        data[idx] = Math.round(THREE.MathUtils.lerp(245, 198, t));
-        data[idx + 1] = Math.round(THREE.MathUtils.lerp(178, 86, t));
-        data[idx + 2] = Math.round(THREE.MathUtils.lerp(72, 134, t));
+        data[idx] = Math.round(THREE.MathUtils.lerp(245, 205, t));
+        data[idx + 1] = Math.round(THREE.MathUtils.lerp(182, 92, t));
+        data[idx + 2] = Math.round(THREE.MathUtils.lerp(76, 138, t));
         continue;
       }
 
-      // 2. Exposed lower face / nose / cheeks UV patch -> rich warm mahogany brown skin
+      // 2. Warm rich mahogany brown skin on lower face
       if (u > 0.70 && u < 0.82 && v > 0.51 && v < 0.62 && sat > 0.25 && hue < 45) {
         const shade = THREE.MathUtils.clamp(lum / 0.65, 0.72, 1.15);
         data[idx] = Math.min(255, Math.round(104 * shade));
@@ -67,8 +66,7 @@ function recolorRiderTexture(material) {
         continue;
       }
 
-      // 3. Knit beanie panels (bottom-right dome & top-left dark cuff strips) -> warm cream / oatmeal knit
-      //    High contrast against her jet-black box braids so braids pop unmistakably from behind!
+      // 3. Cozy warm cream knit beanie
       if (((u > 0.78 && v > 0.58 && v < 0.90) || (u < 0.26 && v < 0.16) || (u > 0.40 && u < 0.56 && v < 0.16)) && lum < 0.35 && sat > 0.04) {
         const knitRib = Math.sin(x * 0.42) * 8 + Math.sin(y * 0.25) * 4;
         data[idx] = THREE.MathUtils.clamp(Math.round(238 + knitRib), 0, 255);
@@ -77,7 +75,7 @@ function recolorRiderTexture(material) {
         continue;
       }
 
-      // 4. Royal blue jacket / sleeves -> Deep Berry-Plum pro technical snow jacket (#6f1b47)
+      // 4. Sensible stylish berry-plum winter coat
       if (hue >= 195 && hue <= 255 && sat > 0.35 && lum > 0.16) {
         const shade = THREE.MathUtils.clamp(lum / 0.45, 0.65, 1.25);
         data[idx] = Math.min(255, Math.round(118 * shade));
@@ -86,7 +84,7 @@ function recolorRiderTexture(material) {
         continue;
       }
 
-      // 5. White whale logos on back/chest of jacket -> replace with deep plum + clean pro gold chevron below
+      // 5. Replace old whale logo with clean plum coat fabric
       if (v > 0.66 && v < 0.94 && u > 0.24 && u < 0.54 && sat < 0.18 && lum > 0.65) {
         data[idx] = 112;
         data[idx + 1] = 24;
@@ -94,7 +92,7 @@ function recolorRiderTexture(material) {
         continue;
       }
 
-      // 6. Bright orange snow pants & lower panels -> Rich Espresso-Charcoal pro cargo snow pants (#241d29)
+      // 6. Charcoal snow pants
       if ((hue <= 38 || hue >= 345) && sat > 0.42 && lum > 0.25) {
         const shade = THREE.MathUtils.clamp(lum / 0.62, 0.7, 1.25);
         data[idx] = Math.min(255, Math.round(38 * shade));
@@ -106,31 +104,14 @@ function recolorRiderTexture(material) {
   }
   ctx.putImageData(imgData, 0, 0);
 
-  // Paint clean pro athletic gold/cream stripes & mountain crest emblem on the jacket back and sleeves
+  // Gold "'87" vintage trim stripes on sleeves & beanie cuff
   ctx.save();
-  // Jacket back emblem (replacing the old whale circle around u=0.30, v=0.83)
-  const bx = w * 0.305;
-  const by = h * 0.825;
-  ctx.strokeStyle = '#f2b830';
-  ctx.lineWidth = Math.max(4, w * 0.008);
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(bx - w * 0.035, by + h * 0.025);
-  ctx.lineTo(bx - w * 0.01, by - h * 0.022);
-  ctx.lineTo(bx + w * 0.005, by + h * 0.002);
-  ctx.lineTo(bx + w * 0.02, by - h * 0.028);
-  ctx.lineTo(bx + w * 0.04, by + h * 0.025);
-  ctx.stroke();
-
-  // Warm gold & cream racing cuff stripes on sleeves (middle-left panels)
   ctx.fillStyle = '#f2b830';
   ctx.fillRect(w * 0.06, h * 0.49, w * 0.19, h * 0.018);
   ctx.fillRect(w * 0.27, h * 0.51, w * 0.19, h * 0.018);
   ctx.fillStyle = '#f5ede2';
   ctx.fillRect(w * 0.06, h * 0.512, w * 0.19, h * 0.01);
   ctx.fillRect(w * 0.27, h * 0.532, w * 0.19, h * 0.01);
-
-  // Subtle gold trim line along the cream beanie rim
   ctx.fillStyle = '#e6a825';
   ctx.fillRect(w * 0.78, h * 0.655, w * 0.16, h * 0.014);
   ctx.restore();
@@ -144,65 +125,40 @@ function recolorRiderTexture(material) {
   styled.needsUpdate = true;
 
   material.map = styled;
-  material.roughness = 0.62;
+  material.roughness = 0.64;
   material.needsUpdate = true;
 }
 
-// Builds a single sculpted box braid with subtle beaded texture & optional metallic gold cuff
-function makeBraid({ root, mid, tip, radius, hairMat, cuffMat, cuffT }) {
-  const curve = new THREE.CatmullRomCurve3([root, mid, tip]);
-  const geo = new THREE.TubeGeometry(curve, 14, radius, 6, false);
-  // Gently taper braid radius toward the tip and add subtle plait ripple along its length
-  const pos = geo.attributes.position;
-  const center = new THREE.Vector3();
-  const v = new THREE.Vector3();
-  const rings = 15;
-  const radial = 7;
-  for (let i = 0; i < rings; i++) {
-    const t = i / (rings - 1);
-    curve.getPointAt(t, center);
-    const taper = THREE.MathUtils.lerp(1.05, 0.52, t * t);
-    const plait = 1 + Math.sin(t * Math.PI * 16) * 0.12;
-    for (let j = 0; j < radial; j++) {
-      const idx = i * radial + j;
-      if (idx >= pos.count) continue;
-      v.fromBufferAttribute(pos, idx).sub(center).multiplyScalar(taper * plait).add(center);
-      pos.setXYZ(idx, v.x, v.y, v.z);
-    }
+function makeScarfTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#e63946';
+  ctx.fillRect(0, 0, 128, 256);
+  // Warm gold & cream knit stripes
+  for (let y = 12; y < 256; y += 36) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(0, y, 128, 9);
+    ctx.fillStyle = '#f8efe4';
+    ctx.fillRect(0, y + 12, 128, 5);
   }
-  geo.computeVertexNormals();
-
-  const group = new THREE.Group();
-  const mesh = new THREE.Mesh(geo, hairMat);
-  mesh.castShadow = true;
-  mesh.frustumCulled = false;
-  group.add(mesh);
-
-  // Rounded tip bead / end-knot
-  const endCap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.55, 6, 6), hairMat);
-  endCap.position.copy(tip);
-  group.add(endCap);
-
-  // Optional metallic gold hair cuff wrapped snugly around the braid
-  if (cuffT !== null) {
-    const pt = curve.getPointAt(cuffT);
-    const tan = curve.getTangentAt(cuffT);
-    const cuffRadius = radius * THREE.MathUtils.lerp(1.05, 0.52, cuffT * cuffT) * 1.18;
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(cuffRadius, cuffRadius, radius * 2.2, 8), cuffMat);
-    cuff.position.copy(pt);
-    cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
-    cuff.castShadow = true;
-    cuff.frustumCulled = false;
-    group.add(cuff);
-  }
-
-  return group;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
 export function styleRider(model) {
   let headBone = null;
+  let chestBone = null;
+  let leftForearm = null;
   model.traverse((node) => {
-    if (node.isBone && /^spine\.?006(_\d+)?$/i.test(node.name)) headBone = node;
+    if (node.isBone) {
+      if (/^spine\.?006(_\d+)?$/i.test(node.name)) headBone = node;
+      if (/^spine\.?003(_\d+)?$/i.test(node.name)) chestBone = node;
+      if (/^forearm\.?L(_\d+)?$/i.test(node.name)) leftForearm = node;
+    }
     if (node.isMesh && node.name !== 'Object_9' && !node.material.transparent && node.material.map) {
       recolorRiderTexture(node.material);
     }
@@ -210,30 +166,47 @@ export function styleRider(model) {
 
   if (!headBone) return { update() {} };
 
-  // Materials for hair, skin accents, metallic gold jewelry/cuffs, and knit beanie pom
-  const hairMat = new THREE.MeshStandardMaterial({ color: '#140f0d', roughness: 0.58, metalness: 0.06 });
-  const cuffMat = new THREE.MeshStandardMaterial({ color: '#f2be35', roughness: 0.24, metalness: 0.88 });
+  // Grandma Bertie's signature silver-grey hair, gold jewelry, warm brown skin, scarf & lucky purse
+  const silverHairMat = new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.58, metalness: 0.08 });
+  const saltPepperMat = new THREE.MeshStandardMaterial({ color: '#8e98a6', roughness: 0.62, metalness: 0.06 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#f2be35', roughness: 0.24, metalness: 0.88 });
   const skinMat = new THREE.MeshStandardMaterial({ color: '#5c331c', roughness: 0.55, metalness: 0.02 });
-  const lipMat = new THREE.MeshStandardMaterial({ color: '#452019', roughness: 0.35, metalness: 0.04 });
-  const beanieMat = new THREE.MeshStandardMaterial({ color: '#efe4d4', roughness: 0.88, metalness: 0.0 });
+  const lipMat = new THREE.MeshStandardMaterial({ color: '#6b2236', roughness: 0.35, metalness: 0.04 });
+  const beanieMat = new THREE.MeshStandardMaterial({ color: '#efe4d4', roughness: 0.88 });
 
   const accessories = new THREE.Group();
-  accessories.name = 'ProRiderStyling';
+  accessories.name = 'GrandmaBertieStyling';
   headBone.add(accessories);
 
-  // 1. Cozy knit beanie pom-pom on top of the cream beanie (head bone local: top is Y ≈ +0.29)
-  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), beanieMat);
+  // 1. Cozy cream knit beanie pom-pom
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), beanieMat);
   pom.position.set(0, 0.315, -0.045);
   pom.scale.set(1.05, 0.92, 1.05);
   pom.castShadow = true;
   accessories.add(pom);
 
-  // 2. Sculpted warm deep-brown lower face / cheekbones / jaw / lips visible from front & 3/4 angles
-  //    (sits snugly under the rose-gold goggles rim at +Z in head-bone local coordinates)
+  // 2. Sculpted silver-grey braided bun tucked neatly at the back of her beanie + silver side twists
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 12), silverHairMat);
+  bun.position.set(0, 0.075, -0.185);
+  bun.scale.set(1.12, 0.95, 0.92);
+  bun.castShadow = true;
+  const bunBand = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.014, 8, 18), goldMat);
+  bunBand.position.set(0, 0.075, -0.155);
+  bunBand.rotation.x = Math.PI * 0.08;
+  accessories.add(bun, bunBand);
+
+  // Subtle silver-grey curls/braids framing under the beanie rim
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.36;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), i % 2 === 0 ? silverHairMat : saltPepperMat);
+    puff.position.set(Math.sin(a) * 0.135, 0.045, -Math.cos(a) * 0.135);
+    accessories.add(puff);
+  }
+
+  // 3. Warm deep-brown lower face + berry lipstick + gold hoop earrings
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), skinMat);
   face.position.set(0, 0.025, 0.088);
   face.scale.set(0.96, 0.90, 0.88);
-  face.castShadow = true;
   accessories.add(face);
 
   const lips = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), lipMat);
@@ -241,83 +214,80 @@ export function styleRider(model) {
   lips.scale.set(1.38, 0.50, 0.52);
   accessories.add(lips);
 
-  // 3. Delicate gold hoop earrings peeking out beneath the beanie sides
   for (const side of [-1, 1]) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0045, 8, 16), cuffMat);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0045, 8, 16), goldMat);
     hoop.position.set(side * 0.146, 0.015, 0.015);
     hoop.rotation.y = Math.PI / 2;
-    hoop.castShadow = true;
     accessories.add(hoop);
   }
 
-  // 4. Sculpted box braids cascading from under the back & side rim of her beanie
-  const braidPivot = new THREE.Group();
-  braidPivot.position.set(0, 0.06, -0.04);
-  accessories.add(braidPivot);
+  // 4. Long trailing knitted burgundy & gold scarf attached to her collar/neck with live wind physics!
+  const scarfMat = new THREE.MeshStandardMaterial({ map: makeScarfTexture(), roughness: 0.82, side: THREE.DoubleSide });
+  const neckWrap = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.042, 10, 20), scarfMat);
+  neckWrap.position.set(0, -0.095, -0.01);
+  neckWrap.rotation.x = Math.PI / 2;
+  neckWrap.castShadow = true;
+  accessories.add(neckWrap);
 
-  const braidSpecs = [
-    // Outer & side framing braids (visible from front, 3/4, and back)
-    { angle: -1.32, len: 0.36, spread: 0.09, back: 0.06, r: 0.017, cuff: 0.52 },
-    { angle: -1.08, len: 0.42, spread: 0.10, back: 0.10, r: 0.018, cuff: 0.34 },
-    { angle: -0.84, len: 0.46, spread: 0.08, back: 0.13, r: 0.019, cuff: 0.68 },
-    { angle: -0.60, len: 0.49, spread: 0.06, back: 0.16, r: 0.019, cuff: null },
-    { angle: -0.38, len: 0.52, spread: 0.04, back: 0.18, r: 0.020, cuff: 0.44 },
-    { angle: -0.18, len: 0.53, spread: 0.02, back: 0.19, r: 0.020, cuff: 0.74 },
-    { angle: 0.0, len: 0.54, spread: 0.00, back: 0.19, r: 0.020, cuff: 0.30 },
-    { angle: 0.18, len: 0.53, spread: -0.02, back: 0.19, r: 0.020, cuff: 0.62 },
-    { angle: 0.38, len: 0.52, spread: -0.04, back: 0.18, r: 0.020, cuff: null },
-    { angle: 0.60, len: 0.49, spread: -0.06, back: 0.16, r: 0.019, cuff: 0.48 },
-    { angle: 0.84, len: 0.46, spread: -0.08, back: 0.13, r: 0.019, cuff: 0.76 },
-    { angle: 1.08, len: 0.42, spread: -0.10, back: 0.10, r: 0.018, cuff: 0.36 },
-    { angle: 1.32, len: 0.36, spread: -0.09, back: 0.06, r: 0.017, cuff: 0.56 },
-    // Fuller under-layer across the back for natural volume
-    { angle: -0.48, len: 0.44, spread: 0.04, back: 0.12, r: 0.018, cuff: null, lift: -0.022 },
-    { angle: -0.15, len: 0.47, spread: 0.01, back: 0.14, r: 0.019, cuff: 0.55, lift: -0.025 },
-    { angle: 0.15, len: 0.47, spread: -0.01, back: 0.14, r: 0.019, cuff: null, lift: -0.025 },
-    { angle: 0.48, len: 0.44, spread: -0.04, back: 0.12, r: 0.018, cuff: 0.42, lift: -0.022 },
-  ];
+  const scarfPivot = new THREE.Group();
+  scarfPivot.position.set(0.05, -0.1, -0.13);
+  accessories.add(scarfPivot);
 
-  const strands = [];
-  for (const b of braidSpecs) {
-    // Root sits neatly tucked under the beanie rim in local pivot space
-    const rx = Math.sin(b.angle) * 0.135;
-    const rz = -Math.cos(b.angle) * 0.125;
-    const ry = (b.lift ?? 0) + 0.02;
+  const scarfGeo = new THREE.PlaneGeometry(0.14, 0.86, 2, 12);
+  scarfGeo.translate(0, -0.43, 0);
+  const scarfTail = new THREE.Mesh(scarfGeo, scarfMat);
+  scarfTail.castShadow = true;
+  scarfTail.frustumCulled = false;
+  scarfPivot.add(scarfTail);
 
-    const root = new THREE.Vector3(rx, ry, rz);
-    const mid = new THREE.Vector3(
-      rx * 1.24 + b.spread * 0.35,
-      ry - b.len * 0.46,
-      rz - b.back * 0.58,
-    );
-    const tip = new THREE.Vector3(
-      rx * 1.18 + b.spread * 0.55,
-      ry - b.len,
-      rz - b.back,
-    );
-    const strand = makeBraid({ root, mid, tip, radius: b.r, hairMat, cuffMat, cuffT: b.cuff });
-    braidPivot.add(strand);
-    strands.push({ mesh: strand, phase: b.angle * 2.7 });
+  // Second shorter scarf tail for layered cozy knit look
+  const scarfTail2 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.52, 2, 8).translate(0, -0.26, 0), scarfMat);
+  scarfTail2.position.set(-0.08, 0.01, -0.01);
+  scarfTail2.castShadow = true;
+  scarfTail2.frustumCulled = false;
+  scarfPivot.add(scarfTail2);
+
+  // 5. Grandma Bertie's lucky quilted bingo purse slung on her left arm (she refuses to put it down!)
+  let pursePivot = null;
+  if (leftForearm || chestBone) {
+    pursePivot = new THREE.Group();
+    const purseMat = new THREE.MeshStandardMaterial({ color: '#2a1829', roughness: 0.5, metalness: 0.12 });
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 16), goldMat);
+    strap.position.set(0, -0.04, 0);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.16, 0.085), purseMat);
+    bag.position.set(0, -0.15, 0);
+    bag.castShadow = true;
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.095), goldMat);
+    clasp.position.set(0, -0.085, 0);
+    pursePivot.add(strap, bag, clasp);
+    if (leftForearm) {
+      pursePivot.position.set(0, 0.14, 0.02);
+      leftForearm.add(pursePivot);
+    } else {
+      pursePivot.position.set(0.24, -0.08, 0.05);
+      chestBone.add(pursePivot);
+    }
   }
 
+  let flutter = 0;
   let swayX = 0;
   let swayZ = 0;
-  let flutter = 0;
 
   return {
     update(dt, { speed = 0, lean = 0, airborne = false, crashing = false } = {}) {
-      flutter += dt * (4 + Math.min(28, Math.max(0, speed)) * 0.32);
-      const rush = THREE.MathUtils.clamp(speed / 28, 0, 1);
-      // Trail back gently with downhill wind (negative X rotation lifts tips backward toward -Z)
-      const targetX = crashing ? -0.12 : -(0.08 + rush * 0.44 + (airborne ? 0.16 : 0)) + Math.sin(flutter) * 0.035;
-      const targetZ = crashing ? 0 : -lean * 0.24 + Math.cos(flutter * 0.85) * 0.025;
-      const ease = 1 - Math.exp(-8 * dt);
+      flutter += dt * (6 + Math.min(30, Math.max(0, speed)) * 0.45);
+      const rush = THREE.MathUtils.clamp(speed / 26, 0, 1);
+      // Scarf trails dramatically behind Bertie in the alpine wind!
+      const targetX = crashing ? -0.25 : -(0.28 + rush * 0.95 + (airborne ? 0.22 : 0)) + Math.sin(flutter) * 0.09;
+      const targetZ = crashing ? 0 : -lean * 0.35 + Math.cos(flutter * 0.8) * 0.08;
+      const ease = 1 - Math.exp(-9 * dt);
       swayX += (targetX - swayX) * ease;
       swayZ += (targetZ - swayZ) * ease;
-      braidPivot.rotation.x = swayX;
-      braidPivot.rotation.z = swayZ;
-      for (const s of strands) {
-        s.mesh.rotation.z = Math.sin(flutter + s.phase) * (0.015 + rush * 0.025);
+      scarfPivot.rotation.x = swayX;
+      scarfPivot.rotation.z = swayZ;
+      scarfTail2.rotation.x = Math.sin(flutter * 1.1 + 1.2) * 0.14;
+      if (pursePivot) {
+        pursePivot.rotation.z = Math.sin(flutter * 0.65) * 0.12 - lean * 0.25;
       }
     },
   };

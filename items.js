@@ -1,26 +1,43 @@
-// High-craft 3D collectible tokens & power-ups along the slope:
-// - crystal: Faceted sapphire-cyan gem suspended in a spinning brushed-silver medallion ring
-// - gold:    Sculpted 3D metallic gold 5-point star trophy token with amber halo (over ramps)
-// - shield:  Layered metallic emerald-teal shield crest with gold trim & orbiting energy ring
-// - boost:   Sculpted neon-orange/gold lightning bolt inside a spinning hype ring (+Hype & +2.5s)
-// - clock:   Alpine chrono-token stopwatch medallion (+5s bonus race time)
+// Grandma's Bingo Run 3D collectibles:
+// - crystal (bingo): Glossy 3D Bingo Balls scattered in the snow (B-I-N-G-O colors!)
+// - gold (dauber):   Chunky metallic Golden Lucky Bingo Dauber (5x bingo balls!)
+// - shield:          Emerald-and-gold Lucky Shield Crest with orbiting ring
+// - boost:           Electric orange-gold Second Wind Bolt
+// - clock:           Alpine Stopwatch Medallion (+5s before bingo starts!)
 import * as THREE from 'three';
 
 const COUNT = 120;
 export const GOLD_VALUE = 5;
 
-function makeStarShape(outer = 0.34, inner = 0.15, points = 5) {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 === 0 ? outer : inner;
-    const a = (i * Math.PI) / points + Math.PI / 2;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+function makeBingoBallTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  // Classic bright cobalt-blue bingo ball with crisp white numbered circle
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(0, 0, 256, 128);
+  // Subtle cream equator stripe
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 56, 256, 16);
+  // Two crisp white medallions on opposite faces so the letter shows from every angle!
+  for (const cx of [64, 192]) {
+    ctx.beginPath();
+    ctx.arc(cx, 64, 38, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#0f2036';
+    ctx.stroke();
+    ctx.fillStyle = '#0f2036';
+    ctx.font = '700 32px Bahnschrift, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('B7', cx, 66);
   }
-  shape.closePath();
-  return shape;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function makeShieldShape(scale = 1) {
@@ -45,7 +62,6 @@ function makeBoltShape() {
   return s;
 }
 
-// Each visual layer of a collectible is an InstancedMesh so all tokens stay ultra-fast (< 12 draw calls)
 function makeTokenLayers(parent) {
   const mk = (geo, mat, max) => {
     const m = new THREE.InstancedMesh(geo, mat, max);
@@ -59,25 +75,26 @@ function makeTokenLayers(parent) {
   const metallic = (color, emissive, intensity, metalness = 0.72, roughness = 0.22) =>
     new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, metalness, roughness });
 
-  // 1. Ice Medallion Token (sapphire gem core + brushed silver beveled outer ring)
-  const crystalCoreGeo = new THREE.IcosahedronGeometry(0.24, 0).scale(0.88, 1.15, 0.52);
-  const crystalRingGeo = new THREE.TorusGeometry(0.36, 0.052, 8, 22);
+  // 1. 3D Glossy Bingo Ball (numbered sphere + subtle bright halo ring so it pops on white snow!)
+  const ballGeo = new THREE.SphereGeometry(0.32, 16, 12);
+  const ballMat = new THREE.MeshStandardMaterial({ map: makeBingoBallTexture(), roughness: 0.22, metalness: 0.1 });
+  const ballRingGeo = new THREE.TorusGeometry(0.41, 0.036, 8, 20);
   const crystal = [
-    { mesh: mk(crystalCoreGeo, metallic('#0ea5e9', '#0284c7', 0.48, 0.35, 0.14), COUNT), spinSpeed: 2.6, tilt: 0 },
-    { mesh: mk(crystalRingGeo, metallic('#e2edf8', '#38bdf8', 0.28, 0.86, 0.2), COUNT), spinSpeed: 2.6, tilt: 0 },
+    { mesh: mk(ballGeo, ballMat, COUNT), spinSpeed: 2.8, tilt: 0 },
+    { mesh: mk(ballRingGeo, metallic('#ffd23f', '#f59e0b', 0.35, 0.85, 0.2), COUNT), spinSpeed: -2.2, tilt: 0.35 },
   ];
 
-  // 2. Solar Gold Star Trophy Token (metallic extruded 5-point star + bold gold coin ring)
-  const goldStarGeo = new THREE.ExtrudeGeometry(makeStarShape(0.34, 0.15), {
-    depth: 0.1, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 2,
-  }).translate(0, 0, -0.05);
-  const goldRingGeo = new THREE.TorusGeometry(0.46, 0.06, 10, 24);
+  // 2. Chunky Metallic Golden Lucky Bingo Dauber (barrel + sponge tip + gold halo!)
+  const dauberBodyGeo = new THREE.CylinderGeometry(0.18, 0.2, 0.68, 14);
+  const dauberTipGeo = new THREE.SphereGeometry(0.17, 12, 10).translate(0, 0.38, 0);
+  const dauberRingGeo = new THREE.TorusGeometry(0.5, 0.052, 10, 24);
   const gold = [
-    { mesh: mk(goldStarGeo, metallic('#ffd23f', '#f59e0b', 0.55, 0.88, 0.18), 24), spinSpeed: 3.1, tilt: 0 },
-    { mesh: mk(goldRingGeo, metallic('#f59e0b', '#fbbf24', 0.35, 0.9, 0.22), 24), spinSpeed: -2.0, tilt: 0.25 },
+    { mesh: mk(dauberBodyGeo, metallic('#ffd23f', '#f59e0b', 0.55, 0.88, 0.18), 24), spinSpeed: 2.6, tilt: 0.35 },
+    { mesh: mk(dauberTipGeo, metallic('#8e245c', '#6d1a46', 0.45, 0.2, 0.4), 24), spinSpeed: 2.6, tilt: 0.35 },
+    { mesh: mk(dauberRingGeo, metallic('#f59e0b', '#fbbf24', 0.38, 0.9, 0.2), 24), spinSpeed: -2.4, tilt: -0.3 },
   ];
 
-  // 3. Layered Alpine Shield Crest (emerald metallic body + gold outer trim + orbiting energy ring)
+  // 3. Layered Alpine Shield Crest
   const shieldBackGeo = new THREE.ExtrudeGeometry(makeShieldShape(1.22), {
     depth: 0.08, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2,
   }).translate(0, 0, -0.04);
@@ -91,7 +108,7 @@ function makeTokenLayers(parent) {
     { mesh: mk(shieldHaloGeo, metallic('#34d399', '#10b981', 0.75, 0.4, 0.15), 8), spinSpeed: -3.2, tilt: 0.7 },
   ];
 
-  // 4. Hype Boost Lightning Token (electric orange-gold bolt + glowing ring)
+  // 4. Second Wind Lightning Bolt Token
   const boltGeo = new THREE.ExtrudeGeometry(makeBoltShape(), {
     depth: 0.11, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 2,
   }).translate(0, 0, -0.055);
@@ -101,7 +118,7 @@ function makeTokenLayers(parent) {
     { mesh: mk(boltRingGeo, metallic('#ffd23f', '#f59e0b', 0.5, 0.85, 0.2), 12), spinSpeed: -2.6, tilt: 0.45 },
   ];
 
-  // 5. Chrono / Time-Extend Stopwatch Medallion (+5s bonus time!)
+  // 5. Chrono Stopwatch Medallion (+5s before bingo starts!)
   const clockRimGeo = new THREE.TorusGeometry(0.42, 0.07, 10, 24);
   const clockFaceGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.09, 20).rotateX(Math.PI / 2);
   const clockCrownGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10).translate(0, 0.49, 0);
@@ -132,7 +149,6 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
     for (let i = 0; i < 7; i++) {
       const along = start - i * 2.6;
       const x = middle + Math.sin(i / 2) * sway;
-      // Crown the center of occasional lines with a glowing Gold Star Token!
       const kind = i === 3 && random() < 0.28 ? 'gold' : 'crystal';
       if (!onRamp(x, along)) add(kind, x, hillHeight(x, along) + 0.82, along);
     }
@@ -172,7 +188,6 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
       nextBoost = 130;
       nextClock = 190;
     },
-    // A trail of tokens along the path a jump really takes, crowned with a Gold Star Trophy at the apex
     addRampArc(ramp, lipHeight, lipAlong, rise, speed, gravity) {
       items = items.filter((item) => item.ramp !== ramp);
       for (let i = 0; i < 7; i++) {
@@ -182,7 +197,6 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
         if (items.length > before) items.at(-1).ramp = ramp;
       }
     },
-    // A row of tokens hovering cleanly above a rail
     addRailRow(rail, heightAt) {
       items = items.filter((item) => item.ramp !== rail);
       for (let d = 3; d < rail.length; d += 4) {
@@ -191,7 +205,6 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
         if (items.length > before) items.at(-1).ramp = rail;
       }
     },
-    // Keeps trees off token lines, so chasing them is never a trap
     blocks: (x, along) => items.some((item) => Math.abs(item.along - along) < 3 && Math.abs(item.x - x) < 2.6),
     update(dt, { distance, x, y, reach, playing, collect }) {
       time += dt;

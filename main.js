@@ -13,6 +13,7 @@ import { createStartGate } from './start-gate.js';
 import { createFinishGate, createCheckpoints } from './finish-gate.js';
 import { addAlpinePanorama, createCourseScenery } from './course-scenery.js';
 import { createBoostPads } from './boost-pads.js';
+import { BINGO_LETTERS, ENDINGS, randomBingoCall, say } from './bertie-lines.js';
 
 const scoreEl = document.getElementById('score');
 const panel = document.getElementById('panel');
@@ -34,6 +35,7 @@ const crystalsEl = document.getElementById('crystals');
 const shieldEl = document.getElementById('shield');
 const turboEl = document.getElementById('turbo');
 const timePopEl = document.getElementById('time-pop');
+const bingoCells = Array.from(document.querySelectorAll('#bingo-row .b-cell'));
 const hypeFill = document.getElementById('hype-fill');
 const hypeLabel = document.getElementById('hype-label');
 const clockEl = document.getElementById('clock');
@@ -139,7 +141,7 @@ const textures = new THREE.TextureLoader();
 const models = new GLTFLoader();
 
 async function loadTexture(name, isColor) {
-  const texture = await textures.loadAsync(`/assets/${name}_1k.jpg`);
+  const texture = await textures.loadAsync(`./assets/${name}_1k.jpg`);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 8;
   if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
@@ -733,6 +735,9 @@ let clockBonusFlash = 0;
 let lastTickSec = 6;
 let stumbles = 0;
 let padBoost = 0; // seconds of turbo surge from an on-snow speed boost pad
+let bingoMask = 0; // 5-bit mask for B-I-N-G-O row completion
+let lowTimeWarned = false;
+let nearHallWarned = false;
 let vistaTime = 0; // sweeps the cinematic aerial camera before Start
 const launchFromPos = new THREE.Vector3(10, 10.5, 13);
 const launchFromLook = new THREE.Vector3(0, 1.8, -32);
@@ -842,7 +847,7 @@ function startRush() {
   rush = RUSH_SECONDS;
   addTime(4);
   count('rushes');
-  announce('Powder Rush +4s');
+  announce(say('secondWind'));
   emitBurst(120, GOLD, 4);
   effects.trick(rider.position.x, groundHeight(rider.position.x, -distance), 3);
   sound.play.rush();
@@ -865,7 +870,7 @@ function celebrate(finished) {
 function collect(kind) {
   if (kind === 'shield') {
     shield = true;
-    tell('Frost Shield: smashes through 1 tree!');
+    tell('Lucky Shield: smashes through 1 tree!');
     emitBurst(36, new THREE.Color('#10b981'), 2.2);
     sound.play.shield();
     return;
@@ -875,7 +880,7 @@ function collect(kind) {
     addHype(28);
     addTime(2.5);
     count('crystals', 3);
-    tell('Hype Bolt! +28 Hype · +2.5s');
+    tell('Second Wind Bolt! +28 · +2.5s');
     emitBurst(42, GOLD, 2.6);
     sound.play.boost();
     return;
@@ -883,7 +888,7 @@ function collect(kind) {
   if (kind === 'clock') {
     addPoints(50);
     addTime(5);
-    tell('Time Bonus! +5.0s');
+    tell('Henderson stalled! +5.0s');
     emitBurst(38, ICE, 2.4);
     sound.play.clock();
     return;
@@ -894,6 +899,25 @@ function collect(kind) {
   addPoints(value * 10);
   addHype(value * 1.4);
   count('crystals', value);
+  // Light up next unlit B-I-N-G-O letter; completing all 5 triggers a row bonus!
+  let nextLetterIdx = -1;
+  for (let i = 0; i < 5; i++) {
+    if ((bingoMask & (1 << i)) === 0) { nextLetterIdx = i; break; }
+  }
+  if (nextLetterIdx >= 0) {
+    bingoMask |= (1 << nextLetterIdx);
+    const call = randomBingoCall(BINGO_LETTERS[nextLetterIdx]);
+    if (bingoMask === 0b11111) {
+      bingoMask = 0;
+      addPoints(250);
+      addTime(3);
+      addHype(32);
+      announce(`${say('rowComplete')} +250`);
+      sound.play.goal();
+    } else if (kind === 'gold') {
+      tell(`Lucky Dauber! ${call} (+5)`);
+    }
+  }
   emitBurst(kind === 'gold' ? 32 : 11, kind === 'gold' ? GOLD : ICE, kind === 'gold' ? 2.1 : 1.6);
   sound.play.crystal(chain, kind === 'gold');
 }
@@ -910,15 +934,14 @@ function smashTree(tree) {
   placeTree(tree, tree.position.z - TREE_RANGE);
 }
 
-// ---------- Zones ----------
-// The hill changes character every 400 metres, in a new order each run
-const ZONE_LENGTH = 400;
-const OPEN_BOWL = { name: 'Open Bowl', trees: 1, rampGap: 1, haze: '#c9d9ea', far: 420, sun: '#fff0d8', light: 2.6 };
+// ---------- Zones (Grandma Bertie's Snowed-In Town Run) ----------
+const ZONE_LENGTH = 300;
+const OPEN_BOWL = { name: "Grandma's Street", trees: 0.95, rampGap: 1, haze: '#c9d9ea', far: 420, sun: '#fff0d8', light: 2.6 };
 const ZONES = [
-  { name: 'Pine Alley', trees: 1.45, rampGap: 1.15, haze: '#c4d8d6', far: 360, sun: '#fff6e6', light: 2.4 },
-  { name: 'Kicker Park', trees: 0.6, rampGap: 0.6, haze: '#d3dcea', far: 440, sun: '#ffe9c4', light: 2.9 },
-  { name: 'Golden Ridge', trees: 0.95, rampGap: 0.9, haze: '#f0dcc0', far: 380, sun: '#ffc98a', light: 3.1 },
-  { name: 'Snow Squall', trees: 0.8, rampGap: 1, haze: '#e3e9ef', far: 170, sun: '#eef3fa', light: 1.9 },
+  { name: 'The Park', trees: 1.25, rampGap: 1.05, haze: '#c4d8d6', far: 360, sun: '#fff6e6', light: 2.4 },
+  { name: 'Church Steps', trees: 0.65, rampGap: 0.62, haze: '#d3dcea', far: 440, sun: '#ffe9c4', light: 2.9 },
+  { name: 'Main Street', trees: 0.95, rampGap: 0.9, haze: '#f0dcc0', far: 380, sun: '#ffc98a', light: 3.1 },
+  { name: 'Community Hall', trees: 0.75, rampGap: 1, haze: '#e3e9ef', far: 260, sun: '#eef3fa', light: 2.2 },
 ];
 let zoneOrder = [...ZONES];
 let zoneNow = OPEN_BOWL;
@@ -1063,7 +1086,7 @@ function setPaused(value) {
   if (!playing || paused === value) return;
   paused = value;
   sound.pauseSound(value);
-  if (value) showPanel('Paused', 'Take your time.', 'Resume', totalScore(), 'pause');
+  if (value) showPanel('Catching her breath.', 'Take a second, Bertie. Doris can wait.', 'Resume', totalScore(), 'pause');
   else hidePanel();
 }
 
@@ -1098,7 +1121,13 @@ function start() {
   lastTickSec = 6;
   stumbles = 0;
   padBoost = 0;
+  bingoMask = 0;
+  lowTimeWarned = false;
+  nearHallWarned = false;
   recoverTime = 0;
+  // Clear any leftover callout banner from the previous run
+  callout.classList.remove('show');
+  callout.replaceChildren();
   // Snapshot the sweeping aerial vista camera so launch dives smoothly down behind the rider!
   launchFromPos.copy(camera.position);
   launchFromLook.set(0, 1.8, -32);
@@ -1166,7 +1195,7 @@ function takeHit(reason, tree = null) {
   emitBurst(110, WHITE, 2.5);
   effects.crash(rider.position.x, riderHeight);
   sound.play.hurt();
-  announce(reason === 'landing' ? 'Rough landing!' : 'Stumble!');
+  announce(say('stumble'));
   showScore();
 }
 
@@ -1210,12 +1239,11 @@ function finishRun() {
     : 'Bronze Medal';
 
   setTimeout(() => {
-    const timeNote = isFastest ? 'New fastest time!' : `Best time: ${formatTime(progress.bestTime)}.`;
-    const bestNote = isBest ? 'New best score!' : `Best: ${progress.best.toLocaleString()} pts.`;
+    const timeNote = isFastest ? 'New fastest arrival!' : `Best: ${formatTime(progress.bestTime)}.`;
     showPanel(
-      'Peak to Base Complete!',
-      `Time ${formatTime(runTime)} (${timeLeft.toFixed(1)}s left) · ${timeNote} +${finishBonus} bonus (${picked} crystals). ${bestNote}`,
-      'Race again',
+      ENDINGS.win.heading,
+      `${ENDINGS.win.story} (${formatTime(runTime)} · ${timeNote} +${finishBonus} bingo balls.)`,
+      'Ride again',
       score,
       'finish',
       medal,
@@ -1248,14 +1276,13 @@ function timeUp() {
   hasCrashed = true;
   combo = 0;
   comboTime = 0;
-  sound.play.crash();
-  announce("Time's up!");
+  sound.play.finish();
+  announce('BINGO!');
   showScore();
   setTimeout(() => {
-    const against = isBest ? 'New best score.' : `${(progress.best - score).toLocaleString()} short of your best.`;
-    const left = Math.max(0, Math.round(FINISH_DISTANCE - distance));
-    showPanel("Time's up!", `${left.toLocaleString()} m from finish. ${against} ${picked} crystals.`, 'Race again', score, 'crash');
-  }, 1000);
+    const against = isBest ? 'New best score!' : `Best: ${progress.best.toLocaleString()} pts.`;
+    showPanel(ENDINGS.late.heading, `${ENDINGS.late.story} (${picked} bingo balls · ${against})`, 'Ride again', score, 'finish', 'Late Entrance');
+  }, 1100);
 }
 
 // ---------- Jumps and tricks ----------
@@ -1335,7 +1362,7 @@ function endGrind(jumped, steer) {
   count('rails');
   if (trick.name === 'Boardslide') count('boardslides');
   sound.play.trick(combo);
-  announce(`${trick.name} +${points}`);
+  announce(`${say('trick')} +${points}`);
 }
 
 // Scores a trick with the combo it belongs to, and rewards bonus race time!
@@ -1417,7 +1444,7 @@ function land(ground) {
   if (jump.grab >= 0.25) count('methods');
   if (jump.coffin && jump.flip > 0 && jump.grab >= 0.25) count('signature');
   count('landings');
-  announce(`${trick.name} +${points}`);
+  announce(`${say('trick')} +${points}`);
   emitBurst(70, GOLD, 3);
   effects.trick(rider.position.x, ground, combo);
   sound.play.trick(combo);
@@ -1589,6 +1616,14 @@ function step(dt) {
     runTime += dt;
     timeLeft = Math.max(0, timeLeft - dt);
     clockBonusFlash = Math.max(0, clockBonusFlash - dt);
+    if (timeLeft <= 10 && !lowTimeWarned) {
+      lowTimeWarned = true;
+      tell(say('lowTime'));
+    }
+    if (distance >= FINISH_DISTANCE - 180 && !nearHallWarned) {
+      nearHallWarned = true;
+      tell(say('nearHall'));
+    }
     if (timeLeft <= 5 && timeLeft > 0) {
       const sec = Math.ceil(timeLeft);
       if (sec < lastTickSec) { lastTickSec = sec; sound.play.tick(); }
@@ -1715,7 +1750,7 @@ function step(dt) {
     addTime(CHECKPOINT_BONUS);
     emitBurst(90, ICE, 3.2);
     sound.play.checkpoint();
-    announce(`Checkpoint +${CHECKPOINT_BONUS}s`);
+    announce(say('shortcut'));
   });
   finishGate.update(distance);
   scenery.update(dt, distance);
@@ -1919,10 +1954,11 @@ function showScore() {
   const share = rush > 0 ? rush / RUSH_MAX : hype / 100;
   hypeFill.style.transform = `scaleX(${share})`;
   hud.classList.toggle('rush', rush > 0);
-  put(hypeLabel, rush > 0 ? 'Double points' : 'Hype');
+  put(hypeLabel, rush > 0 ? 'Second Wind!' : 'Second Wind');
+  bingoCells.forEach((cell, i) => cell.classList.toggle('hit', (bingoMask & (1 << i)) !== 0));
   const nextCp = checkpoints.nextAt(distance);
   const remaining = Math.max(0, Math.round(FINISH_DISTANCE - distance));
-  put(toFinishEl, nextCp ? `Checkpoint: ${Math.max(0, Math.round(nextCp - distance))} m` : remaining > 0 ? `Finish: ${remaining} m` : 'FINISH!');
+  put(toFinishEl, nextCp ? `Shortcut: ${Math.max(0, Math.round(nextCp - distance))} m` : remaining > 0 ? `Hall: ${remaining} m` : 'BINGO HALL!');
   put(runTimeEl, `${remaining} m`);
   courseFill.style.transform = `scaleX(${Math.min(1, distance / FINISH_DISTANCE)})`;
 }
@@ -1980,15 +2016,15 @@ if (import.meta.env.DEV) {
 // ---------- Start up ----------
 async function load() {
   const [sky, snowColor, snowNormal, snowRough, rockColor, rockNormal, rockRough, riderModel, treeModel] = await Promise.all([
-    new HDRLoader().loadAsync('/assets/snow_field_2_puresky_1k.hdr'),
+    new HDRLoader().loadAsync('./assets/snow_field_2_puresky_1k.hdr'),
     loadTexture('snow_02_diff', true),
     loadTexture('snow_02_nor_gl'),
     loadTexture('snow_02_rough'),
     loadTexture('rock_face_03_diff', true),
     loadTexture('rock_face_03_nor_gl'),
     loadTexture('rock_face_03_rough'),
-    models.loadAsync('/assets/snowboarder_onirix.glb'),
-    models.loadAsync('/assets/trees.glb'),
+    models.loadAsync('./assets/snowboarder_onirix.glb'),
+    models.loadAsync('./assets/trees.glb'),
   ]);
   sky.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = sky;
@@ -2008,7 +2044,7 @@ async function load() {
   paintBoard();
   showGoals();
   if (progress.bestTime) {
-    message.textContent = `Peak-to-Base · 1,200 m · Best time ${formatTime(progress.bestTime)} · Beat the clock!`;
+    message.textContent = `Snowed in. Best arrival: ${formatTime(progress.bestTime)}. "Doris is not taking my seat."`;
   }
   boardsButton.hidden = false;
   boardsButton.textContent = `Boards (${progress.crystals.toLocaleString()})`;

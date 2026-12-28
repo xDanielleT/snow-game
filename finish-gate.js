@@ -24,10 +24,10 @@ function makeFinishBannerTexture() {
   ctx.fillRect(0, 138, 1024, 6);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 76px Bahnschrift, "Arial Narrow", sans-serif';
+  ctx.font = '700 64px Bahnschrift, "Arial Narrow", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FINISH', 512, 99);
+  ctx.fillText('COMMUNITY HALL · BINGO', 512, 99);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -169,7 +169,7 @@ export function createCheckpoints(slope, hillHeight, marks) {
     }
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(spanHalf * 2 + 0.4, 1.65),
-      new THREE.MeshBasicMaterial({ map: makeCheckpointTexture(`CHECKPOINT ${idx + 1} · +18s`), toneMapped: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: makeCheckpointTexture(`SHORTCUT ${idx + 1} · +18s`), toneMapped: false, side: THREE.DoubleSide }),
     );
     banner.position.set(0, 4.75, 0);
     group.add(banner);

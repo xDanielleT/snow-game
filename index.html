@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="icon" href="data:,">
-  <title>Powder Run</title>
+  <title>Grandma's Bingo Run</title>
   <style>
     :root {
       --navy: #0e1a2b;
@@ -80,7 +80,14 @@
     #bib .line { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: var(--muted); margin-top: 2px; }
     .count { display: flex; align-items: center; gap: 5px; color: #fff; }
     #crystals { display: inline-block; min-width: 1ch; }
-    .gem { width: 9px; height: 14px; background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+    .gem { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0%, #38bdf8 55%, #0284c7 100%); border: 1px solid rgba(255,255,255,0.6); }
+    #bingo-row { display: flex; gap: 4px; margin-top: 5px; }
+    .b-cell {
+      flex: 1; text-align: center; font-size: 11px; line-height: 18px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.45);
+      transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    }
+    .b-cell.hit { background: var(--gold); color: var(--navy); transform: scale(1.06); }
     #hype-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
     #hype-bar { height: 8px; margin-top: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
     #hype-fill { height: 100%; background: var(--board, #ec4899); transform: scaleX(0); transform-origin: left; }
@@ -389,16 +396,19 @@
   <div id="hud" hidden>
     <div id="bib">
       <div class="bib-top">
-        <p id="score-line"><span class="quiet">Score</span> <span id="score">0</span></p>
-        <span id="clock" aria-label="Time left">40.0s</span>
+        <p id="score-line"><span class="quiet">Bingo points</span> <span id="score">0</span></p>
+        <span id="clock" aria-label="Bingo starts in">40.0s</span>
       </div>
       <div class="line">
-        <span class="count"><span class="gem"></span><span class="quiet">Crystals</span><span id="crystals">0</span></span>
-        <span id="hype-label">Hype</span>
+        <span class="count"><span class="gem"></span><span class="quiet">Bingo balls</span><span id="crystals">0</span></span>
+        <span id="hype-label">Second Wind</span>
       </div>
       <div id="hype-bar"><div id="hype-fill"></div></div>
+      <div id="bingo-row" aria-label="B-I-N-G-O row progress">
+        <span class="b-cell">B</span><span class="b-cell">I</span><span class="b-cell">N</span><span class="b-cell">G</span><span class="b-cell">O</span>
+      </div>
       <div class="course-row">
-        <span id="to-finish">Next CP: 400 m</span>
+        <span id="to-finish">Shortcut: 400 m</span>
         <span id="run-time">1,200 m</span>
       </div>
       <div id="course-bar"><div id="course-fill"></div></div>
@@ -423,10 +433,10 @@
       <div class="hero-bar">
         <span id="medal" hidden></span>
         <div class="head-row">
-          <h1 id="title">Powder Run</h1>
+          <h1 id="title">Grandma's Bingo Run</h1>
           <p id="tally" hidden><b></b> pts</p>
         </div>
-        <p id="message">Peak-to-Base · 1,200 m · Beat the clock through checkpoints &amp; land tricks for bonus time</p>
+        <p id="message">Snowed in. Roads gone. Bingo starts in minutes — and Doris is already in your seat. "Doris is not taking my seat."</p>
       </div>
       <div class="card-body">
         <div class="actions">
@@ -435,7 +445,7 @@
           <button id="show-boards" class="second" type="button" hidden>Boards</button>
         </div>
         <div id="goals-drawer" class="drawer">
-          <div class="row"><h2>Today's goals</h2><span id="streak"></span></div>
+          <div class="row"><h2>Grandma's errands</h2><span id="streak"></span></div>
           <ul id="goals"></ul>
         </div>
         <details id="help">

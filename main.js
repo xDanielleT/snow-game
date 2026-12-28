@@ -748,7 +748,7 @@ let sinceStart = 9; // seconds since the start gate dropped
 let introT = 9; // seconds into the intro (9 = no intro running)
 let introBurstAt = 0.45;
 let introLandAt = 1.45;
-let introSwoopAt = 2.4;
+let introSwoopAt = 2.0;
 let introBurstDone = false;
 let hasCrashed = false;
 let finished = false;
@@ -823,6 +823,7 @@ function showPanel(heading, text, button, points = null, mode = 'start', medal =
   boardsButton.textContent = `Boards (${progress.crystals.toLocaleString()})`;
   showGoals();
   toast.hidden = true;
+  pendingToast = null;
   if (mode !== 'finish') hideSubtitle(); // her ending line finishes over the panel
   panel.hidden = false;
   hud.hidden = true;
@@ -842,9 +843,13 @@ function hidePanel() {
   startButton.blur();
 }
 
-// Small messages in the corner, so they never cover a trick name
+// Small messages in the corner, so they never cover a trick name.
+// While Bertie's subtitle is up, toasts wait their turn instead of
+// stacking behind it: one piece of text at a time.
 let toastTimer;
+let pendingToast = null;
 function tell(text) {
+  if (!subtitle.hidden) { pendingToast = text; return; }
   toast.textContent = text;
   toast.hidden = false;
   clearTimeout(toastTimer);
@@ -854,6 +859,10 @@ function tell(text) {
 // Bertie's spoken line, subtitled big enough to read at speed
 let subtitleTimer;
 function showSubtitle(text, ms = 3200) {
+  // Her line owns the screen: clear any toast/callout behind it
+  toast.hidden = true;
+  clearTimeout(toastTimer);
+  callout.classList.remove('show');
   subtitle.replaceChildren();
   const who = document.createElement('b');
   who.textContent = 'Bertie: ';
@@ -862,11 +871,12 @@ function showSubtitle(text, ms = 3200) {
   clearTimeout(subtitleTimer);
   // ms = 0 keeps it up until hideSubtitle() — used for the opening line so
   // it stays for the whole emergence even on a slow device
-  if (ms > 0) subtitleTimer = setTimeout(() => { subtitle.hidden = true; }, ms);
+  if (ms > 0) subtitleTimer = setTimeout(hideSubtitle, ms);
 }
 function hideSubtitle() {
   clearTimeout(subtitleTimer);
   subtitle.hidden = true;
+  if (pendingToast) { const text = pendingToast; pendingToast = null; tell(text); }
 }
 
 // Bertie says a recorded line out loud, subtitled for exactly as long as
@@ -1030,9 +1040,10 @@ function updateZone(dt) {
   if (zone !== zoneNow) {
     zoneNow = zone;
     if (playing) {
-      tell(`${zone.name}: ${zone.beat}`);
+      // Voiced zones speak for themselves; no toast behind her subtitle
       if (zone.name === 'The Park') bertieSays('park');
-      if (zone.name === 'Main Street') bertieSays('mainstreet');
+      else if (zone.name === 'Main Street') bertieSays('mainstreet');
+      else tell(`${zone.name}: ${zone.beat}`);
     }
   }
   const ease = 1 - Math.exp(-0.9 * dt);
@@ -1135,7 +1146,9 @@ function makeBoardPaintable(material) {
 
 // "Backflip +400" shows as the name with the points underneath
 function announce(text) {
-  const [name, points] = text.split(/ (?=\+\d+$)/);
+  // While her subtitle is up, only a bare points pop may share the screen
+  if (!subtitle.hidden && !/^\+\d+$/.test(text)) return;
+  const [name, points] = text.startsWith('+') ? ['', text] : text.split(/ (?=\+\d+$)/);
   const label = document.createElement('span');
   label.textContent = name;
   callout.replaceChildren(label);
@@ -1223,6 +1236,7 @@ function start() {
   rider.position.x = 0;
   cameraX = 0;
   cameraLead = 0;
+  cameraHeight = groundHeight(0, 0); // start at crest height, never swoop up from below the board
   openDay(progress);
   run = {};
   hype = 0;
@@ -1246,7 +1260,7 @@ function start() {
   introT = 0;
   introBurstAt = calm ? 0.3 : 0.45;
   introLandAt = calm ? 1.0 : 1.45;
-  introSwoopAt = calm ? 1.7 : 2.4;
+  introSwoopAt = calm ? 1.55 : 2.0; // behind her sooner, so steering reads from touchdown
   introBurstDone = false;
   speed = 0;
   // Just inside her own front doorway, door-board under her feet
@@ -1295,7 +1309,7 @@ function takeHit(reason, tree = null) {
   effects.crash(rider.position.x, riderHeight);
   sound.play.hurt();
   const stumbleLine = bertieSays('stumble', { flavor: true, priority: 1 });
-  announce(stumbleLine.spoken ? 'I meant to do that.' : say('stumble'));
+  if (!stumbleLine.spoken) announce(say('stumble')); // subtitle carries it when voiced
   showScore();
 }
 
@@ -1497,7 +1511,7 @@ function endGrind(jumped, steer) {
   if (trick.name === 'Boardslide') count('boardslides');
   sound.play.trick(combo);
   const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
-  announce(`${trickLine.spoken ? 'Still got it!' : say('trick')} +${points}`);
+  announce(trickLine.spoken ? `+${points}` : `${say('trick')} +${points}`);
 }
 
 // Scores a trick with the combo it belongs to, and rewards bonus race time!
@@ -1599,7 +1613,7 @@ function land(ground) {
   if (jump.coffin && jump.flip > 0 && jump.grab >= 0.25) count('signature');
   count('landings');
   const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
-  announce(`${trickLine.spoken ? 'Still got it!' : say('trick')} +${points}`);
+  announce(trickLine.spoken ? `+${points}` : `${say('trick')} +${points}`);
   emitBurst(70, GOLD, 3);
   effects.trick(rider.position.x, ground, combo);
   sound.play.trick(combo);
@@ -1797,7 +1811,7 @@ function step(dt) {
       rider.visible = true;
       emitBurst(90, WHITE, 3.2);
       // (zone toast skipped here: the subtitle already carries this beat)
-      announce('Door\'s off. No turning back.');
+      // No callout here: her opening subtitle owns this beat
     }
     const xLimit = introBurstDone ? 3.4 : 1.1;
     rider.position.x = THREE.MathUtils.clamp(
@@ -1958,7 +1972,7 @@ function step(dt) {
         // Clear the HUD away so the room — tables, regulars, Doris,
         // Henderson — is what she (and the player) is looking at
         hud.hidden = true;
-        tell('Doris sips her tea. “Cutting it close, aren’t we?”');
+        // No toast here: her hall-entry line owns this beat
       }
     } else {
       // Stopped inside: hold on the interior before the panel arrives
@@ -2015,7 +2029,7 @@ function step(dt) {
     addTime(CHECKPOINT_BONUS);
     emitBurst(90, ICE, 3.2);
     sound.play.checkpoint();
-    announce(at < 600 ? 'Mr. Alvarez waves you through his yard! +12s' : 'Mama Lou waves you through her yard! +12s');
+    // Her voiced thanks is the message; the +12s clock pop shows the bonus
     bertieSays(at < 600 ? 'checkpoint1' : 'checkpoint2');
   }, dt);
   finishGate.update(distance, dt);
@@ -2158,7 +2172,12 @@ function moveCamera(dt) {
   shake = Math.max(0, shake - dt * 1.6);
   shakeTime += dt * 30;
   const power = calm ? 0 : shake * shake * 0.35;
-  cameraHeight = THREE.MathUtils.lerp(cameraHeight, riderHeight, 1 - Math.exp(-7 * dt));
+  // Track the SNOW under her (plus a little of any air), not her absolute
+  // height: the crest is 9.5 m up, and scaling absolute height put the
+  // camera down at board level for the whole opening drop.
+  const snowY = groundHeight(rider.position.x, -distance);
+  const airLift = THREE.MathUtils.clamp(riderHeight - snowY, 0, 2.5) * 0.35;
+  cameraHeight = THREE.MathUtils.lerp(cameraHeight, snowY + airLift, 1 - Math.exp(-7 * dt));
   cameraX = THREE.MathUtils.lerp(cameraX, rider.position.x, 1 - Math.exp(-6 * dt));
   // Never let the rider get far from the middle, or a narrow phone screen cuts them off
   const lag = camera.aspect < 1 ? 0.35 : 1.6;
@@ -2169,11 +2188,11 @@ function moveCamera(dt) {
   sun.target.position.x = x;
   flakes.position.x = x;
   const chaseX = x + Math.sin(shakeTime * 1.7) * power;
-  const chaseY = 3 + cameraHeight * 0.75 + Math.sin(shakeTime * 2.3) * power;
+  const chaseY = cameraHeight + 3.1 + Math.sin(shakeTime * 2.3) * power;
   const chaseZ = camera.aspect < 1 ? 7.2 : 5.4;
   cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
   const chaseLookX = x + cameraLead + curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.55);
-  const chaseLookY = 0.9 + cameraHeight * 0.6;
+  const chaseLookY = cameraHeight + 1.0;
   const chaseLookZ = -6;
   const targetFov = baseFov + (calm || !playing ? 0 : (speed - 14) * 0.5 + (air?.big ? 4 : 0) + (rush > 0 ? 5 : 0) + (padBoost > 0 ? 5.5 : 0));
 
@@ -2339,6 +2358,11 @@ if (import.meta.env.DEV) {
       voiceLog: sound.bertieVoiceLog(),
       audio: sound.soundState(),
       subtitle: subtitle.hidden ? null : subtitle.textContent,
+      toast: toast.hidden ? null : toast.textContent,
+      callout: callout.classList.contains('show') ? callout.textContent : null,
+      sinceStart, cameraY: camera.position.y,
+      cameraAboveSnow: camera.position.y - groundHeight(rider.position.x, -distance),
+      screenY: rider.getWorldPosition(new THREE.Vector3()).project(camera).y,
       riderZ: rider.position.z, riderVisible: rider.visible,
       hype, rush, shield, intro: introT, introBurstDone, zone: zoneNow.name, crystals: run.crystals ?? 0, bank: progress.crystals,
       items: items.list(distance),

@@ -363,7 +363,7 @@ export const play = {
   },
   checkpoint() {
     if (!audio) return;
-    // Bright uplifting checkpoint chime (+18s)
+    // Bright uplifting checkpoint chime (+12s)
     [587.33, 880, 1174.66].forEach((freq, i) => {
       tone({ from: freq, time: 0.32, type: 'triangle', level: 0.2, delay: i * 0.07 });
     });

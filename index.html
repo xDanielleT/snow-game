@@ -158,7 +158,12 @@
     }
     @media (max-width: 520px) {
       #callout { top: 24%; }
-      #bib { width: 170px; }
+      #bib { width: 156px; padding: 7px 10px; }
+      #bib .line { font-size: 12px; }
+      #hype-label { font-size: 11px; letter-spacing: 0.02em; }
+      #score { font-size: 24px; }
+      #clock { font-size: 19px; }
+      #objective { font-size: 11px; }
       #tools { flex-direction: column; align-items: flex-end; }
     }
 
@@ -192,6 +197,14 @@
       text-shadow: 0 2px 10px rgba(8, 18, 34, 0.78);
     }
     #panel[data-mode="start"] .card-body { display: contents; padding: 0; }
+    #controls-hint { display: none; }
+    #panel[data-mode="start"] #controls-hint {
+      display: block; position: fixed; bottom: calc(var(--bottom) + 78px); left: 50%; transform: translateX(-50%);
+      margin: 0; padding: 6px 14px; border-radius: 99px; white-space: nowrap;
+      background: var(--glass); border: 1px solid var(--border); color: #fff;
+      font-size: 13px; font-weight: 600; pointer-events: none;
+    }
+    @media (max-width: 520px) { #panel[data-mode="start"] #controls-hint { font-size: 11px; bottom: calc(var(--bottom) + 132px); } }
     #panel[data-mode="start"] .actions {
       position: fixed; bottom: calc(var(--bottom) + 12px); left: 50%; transform: translateX(-50%);
       margin: 0; display: flex; gap: 10px; align-items: center; justify-content: center;
@@ -409,7 +422,7 @@
     <div id="bib">
       <div class="bib-top">
         <p id="score-line"><span class="quiet">Bingo points</span> <span id="score">0</span></p>
-        <span id="clock" aria-label="Bingo starts in">40.0s</span>
+        <span id="clock" aria-label="Bingo starts in">32.0s</span>
       </div>
       <div class="line">
         <span class="count"><span class="gem"></span><span class="quiet">Bingo balls</span><span id="crystals">0</span></span>
@@ -453,6 +466,7 @@
         <p id="message">Snowed in, door frozen shut — so Grandma Bertie bursts clean through it and rides it down the high slope, weaving through the city to the Bingo Hall. "Doris is not taking my seat."</p>
       </div>
       <div class="card-body">
+        <p id="controls-hint">Steer &#8592; &#8594; &middot; Jump Space &middot; Touch: hold a side to steer</p>
         <div class="actions">
           <button id="start" type="button" disabled>Loading</button>
           <button id="restart" class="second" type="button" hidden>Restart</button>

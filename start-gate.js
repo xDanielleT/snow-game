@@ -364,10 +364,10 @@ export function createStartGate(slope, hillHeight) {
         burstT += dt;
         doorGlow.material.opacity = Math.min(0.16, burstT * 0.3);
         // The door flies out, tumbles, and lands face-down in the yard snow
-        const t = Math.min(burstT / 0.85, 1);
+        const t = Math.min(burstT / 0.7, 1);
         const ease = 1 - (1 - t) ** 3;
         doorPanel.position.set(
-          DOOR_HOME.x - ease * 2.6,
+          DOOR_HOME.x - ease * 3.6,
           DOOR_HOME.y + Math.sin(t * Math.PI) * 1.1 - ease * 2.15,
           DOOR_HOME.z + ease * 5.4,
         );

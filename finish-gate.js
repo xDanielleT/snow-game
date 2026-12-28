@@ -610,10 +610,10 @@ function makeYardBannerTexture(label) {
 }
 
 // Neighbors' shortcut gates: a yard arch, a hand-painted banner, and the
-// neighbor themselves waving Bertie through (+18s).
+// neighbor themselves waving Bertie through (+12s).
 const NEIGHBORS = [
-  { banner: 'CUT THROUGH MY YARD! +18s', coat: '#0f766e', skin: '#6b4226', hair: '#2b1c12', side: 1 },
-  { banner: "MAMA LOU'S SHORTCUT! +18s", coat: '#b45309', skin: '#8a5a3b', hair: '#e8e4da', side: -1 },
+  { banner: 'CUT THROUGH MY YARD! +12s', coat: '#0f766e', skin: '#6b4226', hair: '#2b1c12', side: 1 },
+  { banner: "MAMA LOU'S SHORTCUT! +12s", coat: '#b45309', skin: '#8a5a3b', hair: '#e8e4da', side: -1 },
 ];
 
 export function createCheckpoints(slope, hillHeight, marks) {

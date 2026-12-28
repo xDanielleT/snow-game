@@ -88,8 +88,8 @@ const STEER_SPEED = 12.2;
 const TREE_RANGE = 120;
 const FINISH_DISTANCE = 1200; // Bertie's front door to the Bingo Hall doors
 const CHECKPOINT_MARKS = [400, 800];
-const START_CLOCK = 40; // seconds until bingo starts, from her porch steps
-const CHECKPOINT_BONUS = 18; // seconds a neighbor's shortcut buys her
+const START_CLOCK = 32; // seconds until bingo starts, from her porch steps
+const CHECKPOINT_BONUS = 12; // seconds a neighbor's shortcut buys her
 const FINISH_APPROACH = 38; // Clear run up the hall steps, no trees in the doorway
 const HAZE = '#c9d9ea';
 const SKY_TURN = 0.9;
@@ -102,7 +102,8 @@ scene.fog = new THREE.Fog(HAZE, 45, 420);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
+const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 820 || window.matchMedia('(pointer: coarse)').matches;
+let pixelRatio = Math.min(window.devicePixelRatio, smallScreen ? 1.25 : 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the sky blue and the jacket bright
 renderer.toneMappingExposure = 0.9;
@@ -112,7 +113,7 @@ document.body.appendChild(renderer.domElement);
 const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
 sun.position.set(-22, 20, -8);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(smallScreen ? 1024 : 2048, smallScreen ? 1024 : 2048);
 sun.shadow.normalBias = 0.05;
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 90 });
 scene.add(sun, sun.target);
@@ -894,7 +895,7 @@ function addTime(seconds) {
 function startRush() {
   hype = 0;
   rush = RUSH_SECONDS;
-  addTime(4);
+  addTime(2);
   count('rushes');
   announce(say('secondWind'));
   emitBurst(120, GOLD, 4);
@@ -927,17 +928,17 @@ function collect(kind) {
   if (kind === 'boost') {
     addPoints(75);
     addHype(28);
-    addTime(2.5);
+    addTime(1.5);
     count('crystals', 3);
-    tell('Second Wind Bolt! +28 · +2.5s');
+    tell('Second Wind Bolt! +28 · +1.5s');
     emitBurst(42, GOLD, 2.6);
     sound.play.boost();
     return;
   }
   if (kind === 'clock') {
     addPoints(50);
-    addTime(5);
-    tell('Henderson stalled! +5.0s');
+    addTime(3);
+    tell('Henderson stalled! +3.0s');
     emitBurst(38, ICE, 2.4);
     sound.play.clock();
     return;
@@ -959,7 +960,7 @@ function collect(kind) {
     if (bingoMask === 0b11111) {
       bingoMask = 0;
       addPoints(250);
-      addTime(3);
+      addTime(2);
       addHype(32);
       announce(`${say('rowComplete')} +250`);
       sound.play.goal();
@@ -1311,7 +1312,7 @@ function finishRun() {
   recoverTime = 0;
   const timeBonusPts = Math.round(Math.max(0, timeLeft) * 25);
   trickPoints += timeBonusPts;
-  const finishBonus = stumbles === 0 ? 45 : timeLeft >= 15 ? 35 : 25;
+  const finishBonus = stumbles === 0 ? 45 : timeLeft >= 12 ? 35 : 25;
   run.crystals = (run.crystals ?? 0) + finishBonus;
   const score = totalScore();
   const isBest = score > progress.best;
@@ -1335,8 +1336,8 @@ function finishRun() {
   showScore();
 
   const medal = stumbles === 0 ? 'Gold · Clean Run'
-    : timeLeft >= 15 ? 'Gold Medal'
-    : timeLeft >= 7 ? 'Silver Medal'
+    : timeLeft >= 12 ? 'Gold Medal'
+    : timeLeft >= 5 ? 'Silver Medal'
     : 'Bronze Medal';
 
   beginArrival('win', () => {
@@ -1480,7 +1481,7 @@ function addTrick(name, base) {
   combo = Math.min(MAX_COMBO, comboTime > 0 ? combo + 1 : 1);
   comboTime = COMBO_SECONDS;
   const points = addPoints(base * combo);
-  const bonusSec = Math.min(3.5, 1.5 + (combo - 1) * 0.5);
+  const bonusSec = Math.min(1.5, 0.75 + (combo - 1) * 0.25);
   addTime(bonusSec);
   if (rush > 0) rush = Math.min(RUSH_MAX, rush + 2.5); // keep landing tricks to keep the rush alive
   addHype(base / 14 + 4);
@@ -1756,7 +1757,7 @@ function step(dt) {
       shake = calm ? 0 : 0.75;
       rider.visible = true;
       emitBurst(90, WHITE, 3.2);
-      tell(`${ZONES[0].name} — ${ZONES[0].beat}`);
+      // (zone toast skipped here: the subtitle already carries this beat)
       announce('Door\'s off. No turning back.');
     }
     const xLimit = introBurstDone ? 3.4 : 1.1;
@@ -1968,7 +1969,7 @@ function step(dt) {
     addTime(CHECKPOINT_BONUS);
     emitBurst(90, ICE, 3.2);
     sound.play.checkpoint();
-    announce(at < 600 ? 'Mr. Alvarez waves you through his yard! +18s' : 'Mama Lou waves you through her yard! +18s');
+    announce(at < 600 ? 'Mr. Alvarez waves you through his yard! +12s' : 'Mama Lou waves you through her yard! +12s');
   }, dt);
   finishGate.update(distance, dt);
   scenery.update(dt, distance);
@@ -1981,12 +1982,12 @@ function step(dt) {
     onBoost() {
       padBoost = 1.7;
       addHype(12);
-      addTime(1.5);
+      addTime(1);
       addPoints(60);
       emitBurst(55, GOLD, 2.8);
       effects.takeOff(rider.position.x, riderHeight);
       sound.play.padBoost();
-      announce('Speed Boost +1.5s');
+      announce('Speed Boost +1s');
     },
   });
   moveBanner();
@@ -2113,7 +2114,7 @@ function moveCamera(dt) {
   cameraHeight = THREE.MathUtils.lerp(cameraHeight, riderHeight, 1 - Math.exp(-7 * dt));
   cameraX = THREE.MathUtils.lerp(cameraX, rider.position.x, 1 - Math.exp(-6 * dt));
   // Never let the rider get far from the middle, or a narrow phone screen cuts them off
-  const lag = camera.aspect < 1 ? 0.7 : 1.6;
+  const lag = camera.aspect < 1 ? 0.35 : 1.6;
   cameraX = THREE.MathUtils.clamp(cameraX, rider.position.x - lag, rider.position.x + lag);
   const x = cameraX;
   // Shadows and falling snow travel with the rider
@@ -2122,9 +2123,9 @@ function moveCamera(dt) {
   flakes.position.x = x;
   const chaseX = x + Math.sin(shakeTime * 1.7) * power;
   const chaseY = 3 + cameraHeight * 0.75 + Math.sin(shakeTime * 2.3) * power;
-  const chaseZ = 5.4;
+  const chaseZ = camera.aspect < 1 ? 7.2 : 5.4;
   cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
-  const chaseLookX = x + cameraLead + curveShift(distance + 55, distance) * 0.55;
+  const chaseLookX = x + cameraLead + curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.55);
   const chaseLookY = 0.9 + cameraHeight * 0.6;
   const chaseLookZ = -6;
   const targetFov = baseFov + (calm || !playing ? 0 : (speed - 14) * 0.5 + (air?.big ? 4 : 0) + (rush > 0 ? 5 : 0) + (padBoost > 0 ? 5.5 : 0));
@@ -2134,11 +2135,11 @@ function moveCamera(dt) {
   if (!hasCrashed && !finished && !playing) {
     vistaTime += dt;
     const crestY = hillHeight(0, 0);
-    const vx = calm ? 13 : 13 + Math.sin(vistaTime * 0.22) * 2.2;
-    const vy = crestY + (calm ? 6.5 : 6.5 + Math.sin(vistaTime * 0.3) * 0.6);
-    const vz = calm ? 19 : 19 + Math.cos(vistaTime * 0.22) * 1.6;
+    const vx = calm ? -16 : -16 + Math.sin(vistaTime * 0.22) * 1.6;
+    const vy = crestY + (calm ? 8.5 : 8.5 + Math.sin(vistaTime * 0.3) * 0.6);
+    const vz = calm ? 1 : 1 + Math.cos(vistaTime * 0.22) * 1.2;
     camera.position.set(vx, vy, vz);
-    camera.lookAt(-3, crestY - 3.5, -55);
+    camera.lookAt(2, crestY - 3, -42);
     camera.fov = THREE.MathUtils.lerp(camera.fov, camera.aspect < 1 ? 62 : 52, 1 - Math.exp(-4 * dt));
     camera.updateProjectionMatrix();
     return;

@@ -36,10 +36,10 @@ export const LINES = {
     'Walk it off, Bertie. Door it off.',
   ],
   shortcut: [
-    'Cut through my yard, Bertie! +18s',
-    "You're a gem, neighbor! +18s",
-    "I'll bring you a casserole! +18s",
-    'Shortcut, sweetheart! +18s',
+    'Cut through my yard, Bertie! +12s',
+    "You're a gem, neighbor! +12s",
+    "I'll bring you a casserole! +12s",
+    'Shortcut, sweetheart! +12s',
   ],
   secondWind: [
     'Second wind, coming through! +4s',

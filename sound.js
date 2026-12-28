@@ -1,4 +1,8 @@
-// Every sound is made in code with the Web Audio API, so there are no audio files to load.
+import { BERTIE_LINE_MP3_BASE64 } from './bertie-voice.js';
+
+// Music and effects are made in code with the Web Audio API. Bertie's opening
+// line is one small embedded voice clip (bertie-voice.js) so she sounds like
+// a person on every phone, not each device's robotic speech synthesizer.
 // Music: warm swung lo-fi hip-hop / jazz-hop beat (~84 BPM) with vinyl crackle, Rhodes 9th chords,
 // boom-bap drums, deep sub-bass, and an energetic beat lift during Powder Rush.
 
@@ -77,15 +81,85 @@ function pickVoice() {
 let lastVoice = null;
 export const lastVoiceLine = () => lastVoice;
 
+let voiceBuffer = null;
+let voiceBufferPromise = null;
+let voiceSource = null;
+let duckTimer = null;
+
+// Decode Bertie's clip once, as soon as sound unlocks, so Start can play it
+// instantly inside the click.
+function loadVoiceClip() {
+  if (!audio || voiceBuffer || voiceBufferPromise) return voiceBufferPromise;
+  try {
+    const binary = atob(BERTIE_LINE_MP3_BASE64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    voiceBufferPromise = audio.decodeAudioData(bytes.buffer)
+      .then((buffer) => { voiceBuffer = buffer; return buffer; })
+      .catch(() => null); // fall back to speech synthesis below
+  } catch {
+    voiceBufferPromise = Promise.resolve(null);
+  }
+  return voiceBufferPromise;
+}
+
+// Dip the music under Bertie's line, then bring it back.
+function duckMusic(seconds) {
+  if (!audio || !music) return;
+  const now = audio.currentTime;
+  music.gain.cancelScheduledValues(now);
+  music.gain.setTargetAtTime(musicLevel() * 0.32, now, 0.06);
+  clearTimeout(duckTimer);
+  duckTimer = setTimeout(() => {
+    if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.25);
+  }, Math.max(300, seconds * 1000 - 250));
+}
+
+function stopVoiceClip() {
+  if (voiceSource) {
+    try { voiceSource.stop(); } catch { /* already stopped */ }
+    voiceSource = null;
+  }
+  clearTimeout(duckTimer);
+  if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.15);
+}
+
 // Speaks one line as Bertie. Called from the Start/Ride Again click so the
 // browser's user-gesture rules are satisfied; respects the sound toggle.
+// The embedded clip is the voice; speech synthesis is only a fallback.
 export function speakLine(text) {
-  lastVoice = { text, spoken: false, voice: null, rate: 0.95, pitch: 1.05, muted };
+  lastVoice = { text, spoken: false, voice: null, source: null, muted };
+  try { window.speechSynthesis?.cancel(); } catch { /* no synth */ }
+  stopVoiceClip();
+  if (muted) return false;
+  if (audio && voiceBuffer) {
+    try {
+      const source = audio.createBufferSource();
+      source.buffer = voiceBuffer;
+      const level = makeGain(1.15, master);
+      source.connect(level);
+      source.onended = () => { if (voiceSource === source) voiceSource = null; };
+      voiceSource = source;
+      duckMusic(voiceBuffer.duration);
+      source.start();
+      lastVoice.spoken = true;
+      lastVoice.source = 'clip';
+      lastVoice.voice = 'Bertie (recorded clip)';
+      return true;
+    } catch { /* fall through to synthesis */ }
+  }
+  // Clip not decoded yet (first Start on a slow phone): decode, then play if
+  // she is still in the doorway moment; synthesis covers a decode failure.
+  if (audio && voiceBufferPromise) {
+    voiceBufferPromise.then((buffer) => {
+      if (buffer && !muted && lastVoice?.text === text && !lastVoice.spoken) speakLine(text);
+    });
+    lastVoice.source = 'clip-pending';
+    return true;
+  }
   try {
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false;
-    synth.cancel(); // never let a previous run's line talk over this one
-    if (muted) return false;
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice();
     if (voice) {
@@ -98,8 +172,10 @@ export function speakLine(text) {
     utterance.rate = 0.95;
     utterance.pitch = 1.05;
     utterance.volume = 1;
+    duckMusic(2.2);
     synth.speak(utterance);
     lastVoice.spoken = true;
+    lastVoice.source = 'synth';
     return true;
   } catch {
     return false; // the on-screen subtitle still carries the line
@@ -107,6 +183,7 @@ export function speakLine(text) {
 }
 
 export function cancelVoice() {
+  stopVoiceClip();
   try { window.speechSynthesis?.cancel(); } catch { /* nothing to cancel */ }
 }
 
@@ -152,31 +229,65 @@ function startVinylCrackle() {
   const lp = audio.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = 6200;
-  const level = makeGain(0.055, music);
+  const level = makeGain(0.075, music);
   source.connect(hp).connect(lp).connect(level);
   source.start();
   return { source, level };
 }
 
-// Browsers only allow sound after a click or key press, so call this from Start
+// Music sits gentle on the title screen after the first tap, then steps up
+// for the run. Levels are set for phone speakers: the old 0.36 bus through a
+// 2100 Hz lowpass buried the Rhodes and erased the hats under wind and SFX.
+const MUSIC_TITLE = 0.26;
+const MUSIC_RUN = 0.52;
+const MUSIC_RUSH = 0.66;
+let musicScene = 'title';
+let rushing = false;
+function musicLevel() {
+  if (musicScene !== 'run') return MUSIC_TITLE;
+  return rushing ? MUSIC_RUSH : MUSIC_RUN;
+}
+export function setMusicScene(scene) {
+  musicScene = scene;
+  if (audio && music) music.gain.setTargetAtTime(musicLevel(), audio.currentTime, 0.3);
+}
+
+let pauseIntent = false;
+
+// Browsers only allow sound after a click or key press, so call this from
+// Start (and from the first title-screen tap, for gentle title music).
 export function unlockSound() {
   if (audio) {
-    audio.resume();
+    if (!pauseIntent) audio.resume();
+    loadVoiceClip();
     return;
   }
+  // iPhone: without a playback audio session, Web Audio is silenced by the
+  // ring/silent switch even though speech synthesis still plays — which is
+  // exactly "I hear Granny but where's the music?"
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older browser */ }
   audio = new AudioContext();
+  // Safari often creates the context 'suspended' even inside a tap and only
+  // starts it on an explicit resume() in that same gesture. The old code
+  // resumed only on later unlocks, so the first run could be silent.
+  audio.resume();
+  audio.addEventListener?.('statechange', () => {
+    if (audio.state === 'interrupted' && !pauseIntent) audio.resume();
+  });
   const limiter = audio.createDynamicsCompressor();
   limiter.threshold.value = -10;
   limiter.ratio.value = 12;
   limiter.connect(audio.destination);
   master = makeGain(muted ? 0 : VOLUME, limiter);
   effects = makeGain(0.9, master);
-  music = makeGain(0.36, master);
+  music = makeGain(musicLevel(), master);
 
-  // Warm lo-fi tape filter over the music bus; opens brighter during Powder Rush
+  // Warm lo-fi tape filter over the music bus; opens brighter during Powder
+  // Rush. 3000 Hz keeps the warmth but lets Rhodes tine and snare body read
+  // on a phone speaker (2100 Hz muffled them away).
   musicTone = audio.createBiquadFilter();
   musicTone.type = 'lowpass';
-  musicTone.frequency.value = 2100;
+  musicTone.frequency.value = 3000;
   musicTone.Q.value = 0.7;
   musicTone.connect(music);
 
@@ -187,8 +298,9 @@ export function unlockSound() {
   wind = makeHiss('bandpass', 400, 0.6);
   carve = makeHiss('bandpass', 2600, 0.8);
   crackle = startVinylCrackle();
+  loadVoiceClip();
   nextStepTime = audio.currentTime + 0.08;
-  setInterval(scheduleMusic, 50);
+  setInterval(scheduleMusic, 40);
 }
 
 export function setMuted(value) {
@@ -199,9 +311,20 @@ export function setMuted(value) {
 }
 
 export function pauseSound(paused) {
+  pauseIntent = paused;
   if (!audio) return;
   if (paused) audio.suspend();
   else audio.resume();
+}
+
+export function soundState() {
+  return {
+    state: audio?.state ?? 'none',
+    muted,
+    scene: musicScene,
+    musicGain: music ? +music.gain.value.toFixed(3) : null,
+    voiceClipReady: Boolean(voiceBuffer),
+  };
 }
 
 // Called every frame: wind follows speed and height, carving follows the turn
@@ -209,10 +332,10 @@ export function updateRide({ speed, turn, airborne, rail }) {
   if (!audio) return;
   const now = audio.currentTime;
   const rush = Math.min(1, Math.max(0, speed) / 30);
-  wind.level.gain.setTargetAtTime(rush * (airborne ? 0.3 : 0.16), now, 0.12);
+  wind.level.gain.setTargetAtTime(rush * (airborne ? 0.24 : 0.12), now, 0.12);
   wind.filter.frequency.setTargetAtTime(300 + rush * 500 + (airborne ? 350 : 0), now, 0.15);
-  const scrape = airborne || speed < 1 ? 0 : 0.04 + Math.abs(turn) * 0.17;
-  carve.level.gain.setTargetAtTime(rail ? 0.2 : scrape, now, 0.05);
+  const scrape = airborne || speed < 1 ? 0 : 0.03 + Math.abs(turn) * 0.13;
+  carve.level.gain.setTargetAtTime(rail ? 0.16 : scrape, now, 0.05);
   carve.filter.frequency.setTargetAtTime(rail ? 5600 : 1900 + rush * 1400, now, rail ? 0.02 : 0.1);
 }
 
@@ -468,7 +591,7 @@ function playSnare(start, power = 1) {
   body.start(t);
   body.stop(t + 0.13);
 
-  burst({ from: 2200, to: 950, time: 0.14, level: 0.28 * power, q: 0.9, type: 'bandpass', target: musicTone, at: t });
+  burst({ from: 2200, to: 950, time: 0.14, level: 0.22 * power, q: 0.9, type: 'bandpass', target: music, at: t });
 }
 
 function playHat(start, open = false, level = 0.085) {
@@ -479,25 +602,24 @@ function playHat(start, open = false, level = 0.085) {
     level,
     q: 1.4,
     type: 'highpass',
-    target: musicTone,
+    target: music,
     at: start,
   });
 }
 
-let rushing = false;
 export function setRush(on) {
   rushing = on;
   if (!audio) return;
   const now = audio.currentTime;
-  music.gain.setTargetAtTime(on ? 0.48 : 0.36, now, 0.2);
-  if (musicTone) musicTone.frequency.setTargetAtTime(on ? 4400 : 2100, now, 0.25);
+  music.gain.setTargetAtTime(musicLevel(), now, 0.2);
+  if (musicTone) musicTone.frequency.setTargetAtTime(on ? 5200 : 3000, now, 0.25);
 }
 
 // Queue steps slightly ahead of time on a swung 16th-note grid so the pocket stays tight
 function scheduleMusic() {
   if (audio.state !== 'running') return;
   if (nextStepTime < audio.currentTime) nextStepTime = audio.currentTime + 0.04;
-  while (nextStepTime < audio.currentTime + 0.25) {
+  while (nextStepTime < audio.currentTime + 0.4) {
     const barIdx = Math.floor(stepIndex / 16) % BARS.length;
     const step = stepIndex % 16;
     const bar = BARS[barIdx];
@@ -505,9 +627,9 @@ function scheduleMusic() {
 
     // Rolled Rhodes 9th chord on beat 1, plus a gentle warm re-comp on the "and" of 3 on alternating bars
     if (step === 0) {
-      bar.chord.forEach((n, i) => playRhodes(NOTES[n], swungTime + i * 0.022, STEP * 14.5, 0.085));
+      bar.chord.forEach((n, i) => playRhodes(NOTES[n], swungTime + i * 0.022, STEP * 14.5, 0.105));
     } else if (step === 10 && barIdx % 2 === 1) {
-      bar.chord.slice(1).forEach((n, i) => playRhodes(NOTES[n], swungTime + i * 0.018, STEP * 5.2, 0.055));
+      bar.chord.slice(1).forEach((n, i) => playRhodes(NOTES[n], swungTime + i * 0.018, STEP * 5.2, 0.07));
     }
 
     // Warm sub-bass pocket locked with the kick
@@ -525,10 +647,10 @@ function scheduleMusic() {
 
     if (step % 2 === 0) {
       const open = step === 14 && (barIdx % 2 === 0 || rushing);
-      const accent = step % 4 === 0 ? 0.085 : 0.055;
+      const accent = step % 4 === 0 ? 0.06 : 0.04;
       playHat(swungTime, open, rushing ? accent * 1.35 : accent);
     } else if (rushing) {
-      playHat(swungTime, false, 0.048);
+      playHat(swungTime, false, 0.034);
     }
 
     // Sparse chill lo-fi bell/rhodes melody accents on 8th-note grid
@@ -536,7 +658,7 @@ function scheduleMusic() {
       const leadNote = bar.lead[step / 2];
       if (leadNote) {
         const freq = NOTES[leadNote] * (rushing ? 2 : 1);
-        playRhodes(freq, swungTime + 0.005, STEP * 3.4, rushing ? 0.08 : 0.065);
+        playRhodes(freq, swungTime + 0.005, STEP * 3.4, rushing ? 0.1 : 0.085);
       }
     }
 

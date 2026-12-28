@@ -803,6 +803,7 @@ function formatTime(seconds) {
 }
 
 function showPanel(heading, text, button, points = null, mode = 'start', medal = '') {
+  sound.setMusicScene('title'); // gentle lo-fi under menus and endings
   panel.dataset.mode = mode;
   delete panel.dataset.view;
   medalEl.hidden = !medal;
@@ -1155,6 +1156,7 @@ function start() {
   // Someone mashing jump as they crash should still see their score
   if (performance.now() - panelShownAt < 350) return;
   sound.unlockSound();
+  sound.setMusicScene('run');
   if (paused) {
     setPaused(false);
     return;
@@ -1240,7 +1242,7 @@ function start() {
   // Ride Again click, so the browser lets her voice through; the door
   // bursts a beat later while she is still declaring it.
   sound.speakLine('Doris is not taking my seat!');
-  showSubtitle('Doris is not taking my seat!', 0);
+  showSubtitle('Doris is not taking my seat!', 3400);
 }
 
 function layOutHill() {
@@ -1645,10 +1647,17 @@ document.addEventListener('visibilitychange', () => {
 // One finger can steer while another uses the Jump button, so remember which finger is which
 let steerTouch = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (steerTouch) return; // first steering finger keeps control
   steerTouch = { id: e.pointerId, side: e.clientX < window.innerWidth / 2 ? -1 : 1, from: e.clientY, drag: 0 };
 });
 window.addEventListener('pointermove', (e) => {
-  if (steerTouch?.id === e.pointerId) steerTouch.drag = e.clientY - steerTouch.from;
+  if (steerTouch?.id !== e.pointerId) return;
+  steerTouch.drag = e.clientY - steerTouch.from;
+  // Sliding the finger across the middle steers the other way, with a small
+  // dead zone so resting near center does not flicker between directions.
+  const mid = window.innerWidth / 2;
+  if (e.clientX < mid - 24) steerTouch.side = -1;
+  else if (e.clientX > mid + 24) steerTouch.side = 1;
 });
 for (const type of ['pointerup', 'pointercancel']) {
   window.addEventListener(type, (e) => {
@@ -1662,6 +1671,12 @@ jumpButton.addEventListener('pointerdown', (e) => {
   if (air) touchFlip = true;
   else jumpWish = sinceStart < introLandAt ? (introLandAt - sinceStart) + 0.13 : 0.13;
 });
+
+// First tap or key press anywhere unlocks sound, so the lo-fi mix is already
+// playing gently on the title screen instead of only after Start.
+for (const type of ['pointerdown', 'keydown']) {
+  window.addEventListener(type, () => { if (!sound.isMuted()) sound.unlockSound(); }, { once: true });
+}
 
 startButton.addEventListener('click', start);
 restartButton.addEventListener('click', () => {
@@ -1677,6 +1692,7 @@ function showSoundState() {
 }
 soundButton.addEventListener('click', () => {
   sound.setMuted(!sound.isMuted());
+  if (!sound.isMuted()) sound.unlockSound();
   showSoundState();
   if (playing && !paused) soundButton.blur(); // so Space keeps jumping
 });
@@ -1774,8 +1790,8 @@ function step(dt) {
     speed = 0;
     animate('Idle');
     if (introT >= introLandAt) {
-      // Touchdown: clock starts, full controls live, speed ramps up the drop
-      hideSubtitle();
+      // Touchdown: clock starts, full controls live, speed ramps up the drop.
+      // Subtitle stays up until Bertie's voice clip finishes (~3.4s).
       rider.position.z = 0;
       riderHeight = groundHeight(rider.position.x, 0);
       emitBurst(50, WHITE, 2.2);
@@ -2289,6 +2305,7 @@ if (import.meta.env.DEV) {
         panelShown: arrival.panelShown, toX: arrival.toX,
       },
       voice: sound.lastVoiceLine(),
+      audio: sound.soundState(),
       subtitle: subtitle.hidden ? null : subtitle.textContent,
       riderZ: rider.position.z, riderVisible: rider.visible,
       hype, rush, shield, intro: introT, introBurstDone, zone: zoneNow.name, crystals: run.crystals ?? 0, bank: progress.crystals,

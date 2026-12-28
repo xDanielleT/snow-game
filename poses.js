@@ -28,8 +28,8 @@ const BASE = {
 
 export const POSES = {
   ride: {},
-  // Snowboard Cross (SBX) start gate ready stance: crouched low over the board,
-  // hands forward gripping the side starting handles, eyes locked straight downhill
+  // Porch-steps ready stance: crouched low over the front door,
+  // hands forward, eyes locked straight down her street
   gateReady: {
     yaw: 0, hipN: -1.5, hipU: 11.4, hipT: -2.2,
     lean: 34, side: 10, twist: 28, curl: 22, headTurn: 72, headTilt: -6,
@@ -37,7 +37,7 @@ export const POSES = {
     rightN: 0.82, rightU: 0.04, rightT: 0.32,
     leftN: 0.48, leftU: 0.04, leftT: 0.56,
   },
-  // Explosive SBX pull-out drive right as the gate drops
+  // Explosive launch off the porch steps
   gatePull: {
     yaw: 0, hipN: 4.5, hipU: 12.2, hipT: -1.5,
     lean: 44, side: 18, twist: 22, curl: 26, headTurn: 68, headTilt: -10,

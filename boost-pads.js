@@ -1,6 +1,7 @@
-// Glowing on-snow Alpine Turbo Boost Pads: animated neon cyan & gold chevron strips flush
+// Glowing on-snow Second Wind boost pads: animated neon cyan & gold chevron strips flush
 // with the slope that give a punchy speed surge, +1.5s clock bonus, and extra ramp air!
 import * as THREE from 'three';
+import { curveShift } from './route.js';
 
 function makeChevronTexture() {
   const canvas = document.createElement('canvas');
@@ -90,7 +91,7 @@ export function createBoostPads(slope, { hillHeight, random, blocked }) {
           if (-nextAlong < finishDistance - 55) placePad(pad, nextAlong);
         }
         const z = pad.along + distance;
-        pad.mesh.position.set(pad.x, 0, z);
+        pad.mesh.position.set(pad.x + curveShift(-pad.along, distance), 0, z);
         pad.mesh.visible = z > -165 && z < 16 && -pad.along < finishDistance - 45;
         if (playing && !airborne && !pad.used && z >= 0 && z <= LENGTH && Math.abs(riderX - pad.x) < WIDTH * 0.58) {
           pad.used = true;

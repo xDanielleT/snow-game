@@ -42,6 +42,74 @@ try { muted = localStorage.getItem('powder-muted') === '1'; } catch { /* storage
 
 export const isMuted = () => muted;
 
+// ---------- Bertie's voice (Web Speech API, no audio files) ----------
+// Warm the voice list up early: browsers often return it empty until
+// voiceschanged fires, and by Start we want a female voice ready to pick.
+let cachedVoices = [];
+function refreshVoices() {
+  try { cachedVoices = window.speechSynthesis?.getVoices() ?? []; } catch { cachedVoices = []; }
+}
+try {
+  refreshVoices();
+  window.speechSynthesis?.addEventListener?.('voiceschanged', refreshVoices);
+} catch { /* no speech synthesis in this browser */ }
+
+const FEMALE_VOICE_NAMES = [
+  'female', 'samantha', 'zira', 'aria', 'jenny', 'michelle', 'ana', 'emma',
+  'joanna', 'salli', 'ivy', 'kendra', 'kimberly', 'amy', 'nicole', 'karen',
+  'moira', 'tessa', 'fiona', 'veena', 'allison', 'ava', 'susan', 'catherine',
+  'serena', 'kate', 'stephanie', 'google us english',
+];
+function pickVoice() {
+  if (!cachedVoices.length) refreshVoices();
+  const english = cachedVoices.filter((v) => /^en([-_]|$)/i.test(v.lang ?? ''));
+  const pool = english.length ? english : cachedVoices;
+  const female = pool.filter((v) => FEMALE_VOICE_NAMES.some((name) => v.name.toLowerCase().includes(name)));
+  return female.find((v) => /^en[-_]us/i.test(v.lang ?? ''))
+    ?? female[0]
+    ?? pool.find((v) => /^en[-_]us/i.test(v.lang ?? '') && v.default)
+    ?? pool.find((v) => /^en[-_]us/i.test(v.lang ?? ''))
+    ?? pool.find((v) => v.default)
+    ?? pool[0]
+    ?? null;
+}
+
+let lastVoice = null;
+export const lastVoiceLine = () => lastVoice;
+
+// Speaks one line as Bertie. Called from the Start/Ride Again click so the
+// browser's user-gesture rules are satisfied; respects the sound toggle.
+export function speakLine(text) {
+  lastVoice = { text, spoken: false, voice: null, rate: 0.95, pitch: 1.05, muted };
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    synth.cancel(); // never let a previous run's line talk over this one
+    if (muted) return false;
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voice = pickVoice();
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+      lastVoice.voice = voice.name;
+    } else {
+      utterance.lang = 'en-US';
+    }
+    utterance.rate = 0.95;
+    utterance.pitch = 1.05;
+    utterance.volume = 1;
+    synth.speak(utterance);
+    lastVoice.spoken = true;
+    return true;
+  } catch {
+    return false; // the on-screen subtitle still carries the line
+  }
+}
+
+export function cancelVoice() {
+  try { window.speechSynthesis?.cancel(); } catch { /* nothing to cancel */ }
+}
+
 function makeGain(value, target) {
   const node = audio.createGain();
   node.gain.value = value;
@@ -125,6 +193,7 @@ export function unlockSound() {
 
 export function setMuted(value) {
   muted = value;
+  if (value) cancelVoice(); // turning sound off stops Bertie mid-line too
   try { localStorage.setItem('powder-muted', value ? '1' : '0'); } catch { /* storage can be blocked */ }
   if (master) master.gain.setTargetAtTime(value ? 0 : VOLUME, audio.currentTime, 0.03);
 }
@@ -236,7 +305,7 @@ export const play = {
   },
   jump(big) {
     if (!audio) return;
-    // Board ollie snap + upward alpine wind whoosh
+    // Door ollie snap + upward winter wind whoosh
     tone({ from: 210 * vary(), to: big ? 480 : 340, time: 0.14, type: 'triangle', level: 0.22 });
     burst({ from: 520 * vary(), to: big ? 2900 : 1850, time: big ? 0.42 : 0.24, level: big ? 0.5 : 0.32 });
   },
@@ -303,9 +372,19 @@ export const play = {
     if (!audio) return;
     tone({ from: 980, to: 820, time: 0.07, type: 'sine', level: 0.14 });
   },
+  doorBurst() {
+    if (!audio) return;
+    // Wood cracking, hinges giving up, snow exploding off the door
+    burst({ from: 3400, to: 500, time: 0.16, level: 0.7, type: 'bandpass', q: 1.1 });
+    burst({ from: 1800, to: 220, time: 0.4, level: 0.75, type: 'lowpass' });
+    tone({ from: 160, to: 44, time: 0.42, level: 0.85 });
+    burst({ from: 2600, to: 900, time: 0.55, level: 0.4, type: 'highpass', delay: 0.05 });
+    // Starting horn right behind it: she is coming through
+    tone({ from: 587.33, to: 880, time: 0.26, type: 'triangle', level: 0.2, delay: 0.09 });
+  },
   gateDrop() {
     if (!audio) return;
-    // Metallic mechanical gate clank + crisp alpine race start horn
+    // Porch-step kick-off thump + crisp starting horn
     burst({ from: 1900, to: 420, time: 0.18, level: 0.42, q: 1.8 });
     tone({ from: 145, to: 68, time: 0.16, type: 'triangle', level: 0.35 });
     tone({ from: 587.33, to: 880, time: 0.24, type: 'triangle', level: 0.22, delay: 0.03 });

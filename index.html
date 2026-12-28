@@ -64,7 +64,7 @@
     }
     #time-pop.show { animation: timeFloat 0.9s ease-out; }
     @keyframes timeFloat { 0% { opacity: 0; transform: translateY(6px) scale(0.85); } 20% { opacity: 1; transform: translateY(0) scale(1.1); } 100% { opacity: 0; transform: translateY(-14px) scale(1); } }
-    /* Subtle radial alpine speed-lines during Turbo Boost & Powder Rush */
+    /* Subtle radial speed-lines during Turbo Boost & Second Wind */
     #speed-lines {
       position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0;
       transition: opacity 0.25s ease;
@@ -96,6 +96,7 @@
     #course-bar::before, #course-bar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.7); z-index: 1; }
     #course-bar::before { left: 33.3%; }
     #course-bar::after { left: 66.6%; }
+    #objective { margin-top: 6px; font-size: 12.5px; line-height: 1.25; color: #ffe7a8; }
     #course-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #ffd23f); transform: scaleX(0); transform-origin: left; }
     #hud.rush #bib { background: rgba(185, 76, 8, 0.84); border-color: var(--gold); }
     #hud.rush #hype-label { color: var(--gold); }
@@ -127,6 +128,17 @@
       color: #fff; pointer-events: none;
     }
     @media (pointer: coarse) and (min-height: 481px) { #toast { bottom: calc(var(--bottom) + 78px); } }
+
+    /* Bertie's spoken lines, subtitled so the joke lands even muted */
+    #subtitle {
+      position: fixed; bottom: calc(var(--bottom) + 52px); left: 16px; right: 16px; z-index: 4;
+      width: fit-content; max-width: min(560px, calc(100vw - 32px)); margin: 0 auto; box-sizing: border-box;
+      padding: 10px 22px; background: rgba(70, 16, 45, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 2px solid var(--gold); border-radius: 99px;
+      font-family: var(--sign); font-size: clamp(19px, 3.4vw, 27px); font-weight: 700; text-align: center;
+      color: #fff; pointer-events: none;
+    }
+    #subtitle b { color: var(--gold); }
 
     #callout {
       position: fixed; top: 18%; left: 16px; right: 16px; margin: 0; text-align: center;
@@ -225,7 +237,7 @@
     }
     #panel[data-mode="start"] #help[open] > summary { background: none; border: none; padding: 0; min-height: 28px; line-height: 28px; text-align: left; color: var(--plum); }
 
-    /* ---------- PRO ALPINE BROADCAST CARD (Pause, Finish, Time's Up, Boards) ---------- */
+    /* ---------- BINGO HALL CARD (Pause, Finish, Time's Up, Boards) ---------- */
     #panel:not([data-mode="start"]) {
       display: flex; padding: calc(var(--top) + 46px) var(--right) var(--bottom) var(--left);
       align-items: flex-end; justify-content: flex-end;
@@ -253,7 +265,7 @@
     }
     #boards { padding: 0; }
 
-    /* Bold Berry-Plum & Gold Alpine Race Broadcast Header Strip */
+    /* Bold Berry-Plum & Gold Bingo Hall Header Strip */
     .hero-bar {
       position: relative; overflow: hidden;
       padding: 16px 22px 14px;
@@ -282,7 +294,7 @@
       transform: skewX(-8deg);
     }
 
-    /* Clean 2-column interior on Pause/Finish/Crash cards */
+    /* Clean 2-column interior on Pause/Finish cards */
     .card-body {
       padding: 16px 20px 16px;
       display: grid; gap: 16px;
@@ -412,6 +424,7 @@
         <span id="run-time">1,200 m</span>
       </div>
       <div id="course-bar"><div id="course-fill"></div></div>
+      <p id="objective">Get to the Bingo Hall before bingo starts — Doris has your seat.</p>
     </div>
     <p id="combo" class="tag" hidden></p>
     <p id="shield" class="tag" hidden>Shield</p>
@@ -425,6 +438,7 @@
   </div>
   <p id="callout" role="status"></p>
   <p id="toast" role="status" hidden></p>
+  <p id="subtitle" role="status" hidden></p>
   <button id="jump" type="button" hidden>Jump</button>
 
   <div id="panel" role="dialog" aria-labelledby="title" data-mode="start">
@@ -436,7 +450,7 @@
           <h1 id="title">Grandma's Bingo Run</h1>
           <p id="tally" hidden><b></b> pts</p>
         </div>
-        <p id="message">Snowed in. The front door wouldn't open — so Grandma Bertie ripped it off its hinges and rode it down the hill. "Doris is not taking my seat."</p>
+        <p id="message">Snowed in, door frozen shut — so Grandma Bertie bursts clean through it and rides it down the high slope, weaving through the city to the Bingo Hall. "Doris is not taking my seat."</p>
       </div>
       <div class="card-body">
         <div class="actions">

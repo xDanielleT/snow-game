@@ -11,9 +11,10 @@ import { POSES, createPoser, mixPoses, moveAt } from './poses.js';
 import { styleRider } from './rider-style.js';
 import { createStartGate } from './start-gate.js';
 import { createFinishGate, createCheckpoints } from './finish-gate.js';
-import { addAlpinePanorama, createCourseScenery } from './course-scenery.js';
+import { addSnowyHills, createCourseScenery } from './course-scenery.js';
 import { createBoostPads } from './boost-pads.js';
 import { BINGO_LETTERS, ENDINGS, randomBingoCall, say } from './bertie-lines.js';
+import { curveShift, curveSlope } from './route.js';
 
 const scoreEl = document.getElementById('score');
 const panel = document.getElementById('panel');
@@ -44,6 +45,7 @@ const runTimeEl = document.getElementById('run-time');
 const courseFill = document.getElementById('course-fill');
 const medalEl = document.getElementById('medal');
 const toast = document.getElementById('toast');
+const subtitle = document.getElementById('subtitle');
 const goalList = document.getElementById('goals');
 const streakEl = document.getElementById('streak');
 const homeView = document.getElementById('home');
@@ -81,14 +83,14 @@ function random() {
 }
 
 const HALF_WIDTH = 20;
-const BOUNDARY = HALF_WIDTH - 0.85; // Physical B-netting safety fence sits cleanly at ±HALF_WIDTH
+const BOUNDARY = HALF_WIDTH - 0.85; // Picket fences and snowbanks edge the street at ±HALF_WIDTH
 const STEER_SPEED = 12.2;
 const TREE_RANGE = 120;
-const FINISH_DISTANCE = 1200; // Peak-to-base timed checkpoint race!
+const FINISH_DISTANCE = 1200; // Bertie's front door to the Bingo Hall doors
 const CHECKPOINT_MARKS = [400, 800];
-const START_CLOCK = 40; // seconds on the clock at gate drop
-const CHECKPOINT_BONUS = 18; // seconds added at each checkpoint arch
-const FINISH_CORRAL = 38; // Clean tree-free sprint into the checkered finish arch
+const START_CLOCK = 40; // seconds until bingo starts, from her porch steps
+const CHECKPOINT_BONUS = 18; // seconds a neighbor's shortcut buys her
+const FINISH_APPROACH = 38; // Clear run up the hall steps, no trees in the doorway
 const HAZE = '#c9d9ea';
 const SKY_TURN = 0.9;
 
@@ -103,7 +105,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the sky blue and the jacket bright
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
@@ -123,7 +125,7 @@ scene.add(slope);
 const effects = createEffects(slope);
 const items = createItems(slope, { hillHeight, random, onRamp: (x, along) => rails.under(x, along, 1.5) || ramps.some((ramp) => Math.abs(x - ramp.x) < 2.4 && along < ramp.along + 1 && along > ramp.along - 7) });
 
-const rails = createRails(slope, { hillHeight, random, blocked: (rail) => Math.abs(rail.along) > FINISH_DISTANCE - FINISH_CORRAL - 10 || ramps.some((ramp) => lanesClash(ramp, rail)) });
+const rails = createRails(slope, { hillHeight, random, blocked: (rail) => Math.abs(rail.along) > FINISH_DISTANCE - FINISH_APPROACH - 10 || ramps.some((ramp) => lanesClash(ramp, rail)) });
 const dressRail = (rail) => items.addRailRow(rail, rails.heightAt);
 const startGate = createStartGate(slope, hillHeight);
 const finishGate = createFinishGate(slope, hillHeight, FINISH_DISTANCE);
@@ -154,9 +156,14 @@ function hillHeight(x, along) {
   const bumps = Math.sin(along * 0.22 + x * 0.15) * 0.22
     + Math.sin(along * 0.09 - x * 0.21) * 0.3
     + Math.sin(along * 0.5 + x * 0.6) * 0.05;
-  // Sculpted halfpipe-like snow berms curving up right along the outer B-netting boundaries
+  // Bertie's house sits on a high crest: the first ~260 m fall away
+  // steeply toward the city rooftops below, then the street levels out.
+  // Everything (rider, houses, items, trees) reads this same height, so
+  // the whole world agrees on the drop.
+  const crest = along > -260 ? 9.5 * ((along + 260) / 260) ** 2 : 0;
+  // Ploughed snowbanks piling up along the fences at the edge of the street
   const bank = Math.max(0, Math.abs(x) - (HALF_WIDTH - 1.2));
-  return bumps + bank ** 1.38 * 0.22;
+  return bumps + crest + bank ** 1.38 * 0.22;
 }
 
 const TERRAIN = { width: 180, near: 12, far: -170, columns: 66, rows: 72 };
@@ -167,17 +174,20 @@ terrainGeometry.rotateX(-Math.PI / 2);
 terrainGeometry.translate(0, 0, (TERRAIN.near + TERRAIN.far) / 2);
 const TILE = 5;
 let snowMaps = [];
+// Unbent vertex x, so the curve shift never accumulates frame to frame
+const terrainBaseX = Float32Array.from(terrainGeometry.attributes.position.array.filter((_, i) => i % 3 === 0));
 
 function updateTerrain(distance) {
   const { position, normal } = terrainGeometry.attributes;
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
+    const x = terrainBaseX[i];
     const along = position.getZ(i) - distance;
     const y = hillHeight(x, along);
     const dx = hillHeight(x + 0.5, along) - y;
     const dz = hillHeight(x, along + 0.5) - y;
     const length = Math.hypot(dx, 0.5, dz);
     position.setY(i, y);
+    position.setX(i, x + curveShift(-along, distance));
     normal.setXYZ(i, -dx / length, 0.5 / length, -dz / length);
   }
   position.needsUpdate = true;
@@ -248,7 +258,7 @@ function makeMountains([map, normalMap, roughnessMap]) {
     const z = position.getZ(i);
     const back = 0.5 - z / depth;
     const rise = THREE.MathUtils.smoothstep(back, 0, 0.75);
-    position.setY(i, ridges(x / 95 + 3.3, z / 95 + 7.1) * 125 * rise);
+    position.setY(i, ridges(x / 95 + 3.3, z / 95 + 7.1) * 74 * rise);
   }
   geometry.computeVertexNormals();
 
@@ -271,9 +281,9 @@ function makeMountains([map, normalMap, roughnessMap]) {
     `);
   };
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(0, -36, -225);
+  mesh.position.set(0, -30, -240);
   scene.add(mesh);
-  addAlpinePanorama(scene, [map, normalMap, roughnessMap]);
+  addSnowyHills(scene, [map, normalMap, roughnessMap]);
 }
 
 // ---------- Ramps ----------
@@ -372,7 +382,7 @@ function moveRamps() {
       placeRamp(ramp, Math.min(...ramps.map((other) => other.along)) - (80 + random() * 35) * zoneAt(distance + 200).rampGap);
     }
     const z = ramp.along + distance;
-    ramp.mesh.position.set(ramp.x, 0, z);
+    ramp.mesh.position.set(ramp.x + curveShift(-ramp.along, distance), 0, z);
     ramp.mesh.visible = z > -160;
     // Flags sit at the lip. Hide them once passed, before they fill the camera.
     for (const flag of ramp.flags) flag.visible = z - RAMP.length < 1.5;
@@ -389,7 +399,7 @@ function blocksRamp(x, along) {
 // The first 76 stand on the run. The rest line the banks as forest.
 // Each kind of tree is one InstancedMesh, so 160 trees cost only 3 draw calls.
 const RUN_TREES = 76;
-const TREE_COUNT = 160;
+const TREE_COUNT = 215;
 const CLEAR_START = 60;
 const trees = [];
 const forests = [];
@@ -423,6 +433,9 @@ function drawTrees() {
     tree.updateMatrix();
     // A tree right in front of the camera would fill the screen, so skip drawing it
     const { x, z } = tree.position;
+    tree.position.x = x + curveShift(distance - z, distance);
+    tree.updateMatrix();
+    tree.position.x = x;
     if (z > 2 && Math.abs(x - camera.position.x) < 2.4) tree.matrix.makeScale(0, 0, 0);
     tree.userData.batch.setMatrixAt(tree.userData.index, tree.matrix);
   }
@@ -432,11 +445,11 @@ function drawTrees() {
 function placeTree(tree, z) {
   const side = random() < 0.5 ? -1 : 1;
   let x = side * (HALF_WIDTH + 2.5 + random() ** 1.5 * 34);
-  // Keep trees clear of the start, checkpoints, and the final sprint into the finish arch
+  // Keep trees clear of her porch, the shortcut gates, and the hall doorway
   const ahead = distance - z;
   const nearCheckpoint = CHECKPOINT_MARKS.some((cp) => Math.abs(ahead - cp) < 16);
-  const inFinishCorral = ahead > FINISH_DISTANCE - FINISH_CORRAL && ahead < FINISH_DISTANCE + 40;
-  const crowding = ahead < CLEAR_START || nearCheckpoint || inFinishCorral ? 0 : Math.min(0.72, (0.17 + (ahead - CLEAR_START) / 1450) * zoneAt(ahead).trees);
+  const inHallApproach = ahead > FINISH_DISTANCE - FINISH_APPROACH && ahead < FINISH_DISTANCE + 40;
+  const crowding = ahead < CLEAR_START || nearCheckpoint || inHallApproach ? 0 : Math.min(0.72, (0.17 + (ahead - CLEAR_START) / 1450) * zoneAt(ahead).trees);
   if (!tree.userData.forest && !practice && random() < crowding) {
     do x = (random() * 2 - 1) * HALF_WIDTH; while (blocksRamp(x, z - distance) || rails.blocks(x, z - distance) || items.blocks(x, z - distance));
   }
@@ -615,8 +628,9 @@ function updateTrail() {
   for (let i = 0; i < TRAIL_POINTS; i++) {
     const point = trail[Math.min(i, trail.length - 1)] ?? { x: 0, along: 0, width: 0 };
     const y = groundHeight(point.x, point.along) + 0.05;
-    position.setXYZ(i * 2, point.x - point.width, y, point.along + distance);
-    position.setXYZ(i * 2 + 1, point.x + point.width, y, point.along + distance);
+    const bend = curveShift(-point.along, distance);
+    position.setXYZ(i * 2, point.x - point.width + bend, y, point.along + distance);
+    position.setXYZ(i * 2 + 1, point.x + point.width + bend, y, point.along + distance);
   }
   position.needsUpdate = true;
 }
@@ -664,7 +678,7 @@ function hangBanner() {
 function moveBanner() {
   const z = distance - bannerAt;
   banner.visible = bannerAt > 0 && z > -170 && z < 1;
-  banner.position.set(0, hillHeight(0, -bannerAt), z);
+  banner.position.set(curveShift(bannerAt, distance), hillHeight(0, -bannerAt), z);
   if (playing && bannerAt && z >= 0) {
     bannerAt = 0;
     tell('Furthest you have ever been');
@@ -728,8 +742,24 @@ let sinceLanding = 9; // seconds since touching down
 let cheering = false;
 let sinceCrash = 9;
 let sinceStart = 9; // seconds since the start gate dropped
+// Door-burst intro: she rattles, bursts through her front door, launches
+// off the porch, and only then do the clock and full controls go live.
+let introT = 9; // seconds into the intro (9 = no intro running)
+let introBurstAt = 0.45;
+let introLandAt = 1.45;
+let introSwoopAt = 2.4;
+let introBurstDone = false;
 let hasCrashed = false;
 let finished = false;
+// Hall arrival: she glides through the doors and stops INSIDE, before the
+// tables — never past the hall. The panel waits while the room is revealed.
+const HALL_STOP_DISTANCE = FINISH_DISTANCE + 9; // 4 m inside the facade, short of the first tables
+// No jumping over the Bingo Hall: in the last 100 m she stays on the snow
+// and glides through the doors. Air height is capped far below the roofline.
+const HALL_NO_JUMP_FROM = FINISH_DISTANCE - 100;
+const HALL_MAX_AIR_HEIGHT = 2.0; // metres above the snow; canopy is at 6.4, roof far above
+const inHallApproach = () => distance >= HALL_NO_JUMP_FROM;
+let arrival = null; // { kind, t, dur, from, to, fromX, toX, stopped, revealT, panelShown, showPanel }
 let timeLeft = START_CLOCK;
 let clockBonusFlash = 0;
 let lastTickSec = 6;
@@ -791,6 +821,7 @@ function showPanel(heading, text, button, points = null, mode = 'start', medal =
   boardsButton.textContent = `Boards (${progress.crystals.toLocaleString()})`;
   showGoals();
   toast.hidden = true;
+  hideSubtitle();
   panel.hidden = false;
   hud.hidden = true;
   jumpButton.hidden = true;
@@ -816,6 +847,24 @@ function tell(text) {
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+}
+
+// Bertie's spoken line, subtitled big enough to read at speed
+let subtitleTimer;
+function showSubtitle(text, ms = 3200) {
+  subtitle.replaceChildren();
+  const who = document.createElement('b');
+  who.textContent = 'Bertie: ';
+  subtitle.append(who, document.createTextNode(`“${text}”`));
+  subtitle.hidden = false;
+  clearTimeout(subtitleTimer);
+  // ms = 0 keeps it up until hideSubtitle() — used for the opening line so
+  // it stays for the whole emergence even on a slow device
+  if (ms > 0) subtitleTimer = setTimeout(() => { subtitle.hidden = true; }, ms);
+}
+function hideSubtitle() {
+  clearTimeout(subtitleTimer);
+  subtitle.hidden = true;
 }
 
 function addPoints(points) {
@@ -934,33 +983,43 @@ function smashTree(tree) {
   placeTree(tree, tree.position.z - TREE_RANGE);
 }
 
-// ---------- Zones (Grandma Bertie's Snowed-In Town Run) ----------
-const ZONE_LENGTH = 300;
-const OPEN_BOWL = { name: "Grandma's Street", trees: 0.95, rampGap: 1, haze: '#c9d9ea', far: 420, sun: '#fff0d8', light: 2.6 };
+// ---------- The route (Grandma Bertie's Snowed-In Town Run) ----------
+// A fixed journey across town, always in story order: her street, the park,
+// Main Street, the neighbors' yards, and home to the Bingo Hall.
+const ZONE_LENGTH = 240;
 const ZONES = [
-  { name: 'The Park', trees: 1.25, rampGap: 1.05, haze: '#c4d8d6', far: 360, sun: '#fff6e6', light: 2.4 },
-  { name: 'Church Steps', trees: 0.65, rampGap: 0.62, haze: '#d3dcea', far: 440, sun: '#ffe9c4', light: 2.9 },
-  { name: 'Main Street', trees: 0.95, rampGap: 0.9, haze: '#f0dcc0', far: 380, sun: '#ffc98a', light: 3.1 },
-  { name: 'Community Hall', trees: 0.75, rampGap: 1, haze: '#e3e9ef', far: 260, sun: '#eef3fa', light: 2.2 },
+  { name: "Grandma's Street", beat: "Door's off. No turning back.", trees: 0.95, rampGap: 1, haze: '#c9d9ea', far: 420, sun: '#fff0d8', light: 2.6 },
+  { name: 'The Park', beat: 'Phyllis texted: Doris just sat down. IN YOUR SEAT.', trees: 1.25, rampGap: 1.05, haze: '#c4d8d6', far: 360, sun: '#fff6e6', light: 2.4 },
+  { name: 'Main Street', beat: 'Mama Lou left the shortcut gate open. That woman.', trees: 0.95, rampGap: 0.9, haze: '#f0dcc0', far: 380, sun: '#ffc98a', light: 3.1 },
+  { name: "Neighbors' Yards", beat: "Henderson's warming up his voice.", trees: 0.8, rampGap: 0.85, haze: '#d8e2ee', far: 400, sun: '#ffe9c4', light: 2.9 },
+  { name: 'Bingo Hall', beat: 'There it is. Home sweet hall.', trees: 0.55, rampGap: 1, haze: '#e8e2ee', far: 300, sun: '#fff0d8', light: 2.5 },
 ];
-let zoneOrder = [...ZONES];
-let zoneNow = OPEN_BOWL;
+let zoneNow = ZONES[0];
 function zoneAt(metres) {
   const n = Math.floor(Math.max(0, metres) / ZONE_LENGTH);
-  return n === 0 ? OPEN_BOWL : zoneOrder[(n - 1) % zoneOrder.length];
+  return ZONES[Math.min(n, ZONES.length - 1)];
 }
+
+// Phone-buzz story beats from the regulars, at set points on the route
+const STORY_TEXTS = [
+  [150, 'Phyllis (text): Doris is ordering tea. TEA, Bertie.'],
+  [565, "Young Tonya (text): heard you're snowboarding?? iconic"],
+  [865, "Clarence (text): Statistically, you won't make it. — Clarence"],
+  [1045, 'Phyllis (text): Henderson just picked up the microphone.'],
+];
+let storyTexts = [];
 const zoneColor = new THREE.Color();
 function updateZone(dt) {
   const zone = zoneAt(distance);
   if (zone !== zoneNow) {
     zoneNow = zone;
-    if (playing) tell(zone.name);
+    if (playing) tell(`${zone.name} — ${zone.beat}`);
   }
   const ease = 1 - Math.exp(-0.9 * dt);
   scene.fog.color.lerp(zoneColor.set(zone.haze), ease);
   scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, zone.far, ease);
   sun.color.lerp(zoneColor.set(zone.sun), ease);
-  sun.intensity = THREE.MathUtils.lerp(sun.intensity, zone.light, ease);
+  sun.intensity = THREE.MathUtils.lerp(sun.intensity, zone.light * 0.82, ease);
 }
 
 // ---------- Goals and boards ----------
@@ -1116,6 +1175,7 @@ function start() {
   sinceStart = 0;
   hasCrashed = false;
   finished = false;
+  arrival = null;
   timeLeft = START_CLOCK;
   clockBonusFlash = 0;
   lastTickSec = 6;
@@ -1149,19 +1209,37 @@ function start() {
   safeTime = 0;
   shield = Boolean(boardInUse().shield);
   sound.setRush(false);
-  zoneOrder = [...ZONES].map((zone) => [random(), zone]).sort((a, b) => a[0] - b[0]).map(([, zone]) => zone);
+  zoneNow = ZONES[0];
+  storyTexts = [...STORY_TEXTS];
   layOutHill();
   startGate.reset();
-  startGate.drop();
+  startGate.rattle();
   finishGate.reset();
   checkpoints.reset();
   boostPads.reset();
-  sound.play.gateDrop();
   hangBanner();
   animate('Idle');
+  // Burst-out intro (shorter and shake-free in calm mode). The clock does
+  // not drain and distance does not advance until she lands off the porch,
+  // so the sequence costs the player nothing.
+  introT = 0;
+  introBurstAt = calm ? 0.3 : 0.45;
+  introLandAt = calm ? 1.0 : 1.45;
+  introSwoopAt = calm ? 1.7 : 2.4;
+  introBurstDone = false;
+  speed = 0;
+  // Just inside her own front doorway, door-board under her feet
+  rider.position.set(0, groundHeight(0, 0), 5.7);
+  riderHeight = groundHeight(0, 0) + 2.1;
+  rider.visible = false; // still inside the house
   playing = true;
   hidePanel();
   showScore();
+  // Her opening line, spoken and subtitled. This runs inside the Start /
+  // Ride Again click, so the browser lets her voice through; the door
+  // bursts a beat later while she is still declaring it.
+  sound.speakLine('Doris is not taking my seat!');
+  showSubtitle('Doris is not taking my seat!', 0);
 }
 
 function layOutHill() {
@@ -1173,7 +1251,7 @@ function layOutHill() {
   resetTrees();
 }
 
-// Timed Checkpoint Race: hitting a tree or botching a landing NEVER kicks you out —
+// Bertie does not stop for anything: hitting a tree or botching a landing NEVER kicks you out —
 // it just causes a quick stumble & speed loss while keeping steering responsive!
 function takeHit(reason, tree = null) {
   stumbles += 1;
@@ -1199,11 +1277,34 @@ function takeHit(reason, tree = null) {
   showScore();
 }
 
+// Glide Bertie through the hall doors to a stop inside, before the tables,
+// hold on the room (regulars, Doris, Henderson) for a beat, then panel.
+function beginArrival(kind, showEndingPanel) {
+  const remaining = Math.max(0, HALL_STOP_DISTANCE - distance);
+  arrival = {
+    kind,
+    t: 0,
+    // A short hop through the doors on a finish; a longer auto-glide if the
+    // clock ran out further down the street. Either way she stops inside.
+    dur: kind === 'win' ? 1.35 : THREE.MathUtils.clamp(remaining / 16, 1.35, 7),
+    from: distance,
+    to: HALL_STOP_DISTANCE,
+    fromX: rider.position.x,
+    toX: THREE.MathUtils.clamp(rider.position.x, -4, 4), // centre aisle, clear of the tables
+    stopped: false,
+    revealT: 0,
+    panelShown: false,
+    showPanel: showEndingPanel,
+  };
+  jumpButton.hidden = true;
+  pauseButton.hidden = true;
+}
+
 function finishRun() {
   if (finished) return;
   finished = true;
   playing = false;
-  finishGate.breakTape();
+  finishGate.arrive();
   air = null;
   groundTrick = null;
   grind = null;
@@ -1230,7 +1331,7 @@ function finishRun() {
   emitBurst(220, GOLD, 4.4);
   effects.trick(rider.position.x, riderHeight, 4);
   sound.play.finish();
-  announce('FINISH!');
+  announce('BINGO HALL!');
   showScore();
 
   const medal = stumbles === 0 ? 'Gold · Clean Run'
@@ -1238,7 +1339,7 @@ function finishRun() {
     : timeLeft >= 7 ? 'Silver Medal'
     : 'Bronze Medal';
 
-  setTimeout(() => {
+  beginArrival('win', () => {
     const timeNote = isFastest ? 'New fastest arrival!' : `Best: ${formatTime(progress.bestTime)}.`;
     showPanel(
       ENDINGS.win.heading,
@@ -1248,14 +1349,16 @@ function finishRun() {
       'finish',
       medal,
     );
-  }, 1350);
+  });
 }
 
 function timeUp() {
   playing = false;
+  // Late, not lost: she still rides in and stops inside the hall
+  finished = true;
+  finishGate.arrive();
   timeLeft = 0;
   recoverTime = 0;
-  speed = 6;
   const score = totalScore();
   const isBest = score > progress.best;
   const picked = run.crystals ?? 0;
@@ -1272,24 +1375,30 @@ function timeUp() {
   air = null;
   groundTrick = null;
   grind = null;
-  sinceCrash = 0;
-  hasCrashed = true;
   combo = 0;
   comboTime = 0;
   sound.play.finish();
   announce('BINGO!');
   showScore();
-  setTimeout(() => {
+  beginArrival('late', () => {
     const against = isBest ? 'New best score!' : `Best: ${progress.best.toLocaleString()} pts.`;
     showPanel(ENDINGS.late.heading, `${ENDINGS.late.story} (${picked} bingo balls · ${against})`, 'Ride again', score, 'finish', 'Late Entrance');
-  }, 1100);
+  });
 }
 
 // ---------- Jumps and tricks ----------
-function rideSpeed(metres) { return 14 + Math.min(metres / 40, 16); }
+function rideSpeed(metres) {
+  // The high crest gives her a fast opening drop into the city; the bonus
+  // fades as the street levels out, so overall balance barely moves.
+  const hillBonus = 3 * Math.max(0, 1 - metres / 240);
+  return 14 + Math.min(metres / 40, 16) + hillBonus;
+}
 function rampLift(pace) { return 7.2 + (pace - 14) * 0.15; }
 
 function launch(fromRamp, boosted) {
+  // Nothing launches her in the hall approach — no jump, ramp lip, rail
+  // exit, coffin pop or boost can send her over the Bingo Hall
+  if (inHallApproach()) { jumpWish = 0; return false; }
   const ramp = fromRamp ? rampLift(speed) : 0;
   // Kicking out of a coffin slide throws the rider into a backflip. Popping off the nose adds height.
   const coffin = groundTrick?.kind === 'coffin' && groundTrick.time > 0.35;
@@ -1303,6 +1412,7 @@ function launch(fromRamp, boosted) {
   jumpWish = 0;
   if (fromRamp) effects.takeOff(rider.position.x, riderHeight);
   sound.play.jump(fromRamp);
+  return true;
 }
 
 function startGroundTrick(kind, dt) {
@@ -1355,8 +1465,8 @@ function endGrind(jumped, steer) {
   const trick = scoreRail(grind.metres, grind.sideways > grind.metres * 0.4);
   grind = null;
   steerLock = steer !== 0;
-  launch(false);
-  if (!jumped) air.velocity = 1.6;
+  const launched = launch(false); // blocked in the hall approach: she just rolls off
+  if (launched && !jumped) air.velocity = 1.6;
   if (!trick.points) return;
   const points = addTrick(trick.name, trick.points);
   count('rails');
@@ -1386,6 +1496,22 @@ function settle(angle, step, turn) {
 }
 
 function updateAir(dt, steer) {
+  if (inHallApproach()) {
+    // An arc that started before the approach gets cancelled here: no more
+    // rising, height capped well below the roofline, spin/flip settled so
+    // she lands clean on the snow well before the doors — never over the hall
+    air.velocity = Math.min(air.velocity, 0);
+    air.kick = false;
+    air.spin = Math.round(air.spin / Math.PI) * Math.PI;
+    air.flip = Math.round(air.flip / (Math.PI * 2)) * Math.PI * 2;
+    const ground = groundHeight(rider.position.x, -distance);
+    riderHeight = Math.min(riderHeight, ground + HALL_MAX_AIR_HEIGHT);
+    if (distance >= FINISH_DISTANCE - 25) {
+      riderHeight = ground;
+      land(ground);
+      return;
+    }
+  }
   let flipInput = slideLock ? 0 : readFlip();
   if (flipInput) air.kick = false;
   if (air.kick) {
@@ -1401,6 +1527,9 @@ function updateAir(dt, steer) {
   else air.flip = settle(air.flip, Math.PI * 2, 6 * dt);
   if (grabHeld) air.grab += dt;
   animate('Idle');
+  if (inHallApproach()) {
+    riderHeight = Math.min(riderHeight, groundHeight(rider.position.x, -distance) + HALL_MAX_AIR_HEIGHT);
+  }
 
   const rail = air.velocity < 0 && rails.under(rider.position.x, -distance, 0.95);
   const top = rail && rails.heightAt(rail, -distance);
@@ -1457,8 +1586,10 @@ let grabHeld = false;
 let touchFlip = false;
 
 function pressJump() {
+  if (inHallApproach()) return; // no jumping over the Bingo Hall
   if (air) grabHeld = true;
-  jumpWish = 0.13;
+  // A jump pressed during the door-burst intro fires as she lands
+  jumpWish = sinceStart < introLandAt ? (introLandAt - sinceStart) + 0.13 : 0.13;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -1526,8 +1657,9 @@ for (const type of ['pointerup', 'pointercancel']) {
 }
 jumpButton.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (inHallApproach()) return; // no jumping over the Bingo Hall
   if (air) touchFlip = true;
-  else jumpWish = 0.13;
+  else jumpWish = sinceStart < introLandAt ? (introLandAt - sinceStart) + 0.13 : 0.13;
 });
 
 startButton.addEventListener('click', start);
@@ -1612,7 +1744,43 @@ function step(dt) {
   const x = rider.position.x;
   let steer = 0;
 
-  if (playing) {
+  if (playing && introT < introLandAt) {
+    // Door-burst intro: clock frozen, distance held at the porch, steering
+    // already nudges her line so she lands where the player is aiming.
+    introT += dt;
+    steer = readSteer();
+    if (!introBurstDone && introT >= introBurstAt) {
+      introBurstDone = true;
+      startGate.burst();
+      sound.play.doorBurst();
+      shake = calm ? 0 : 0.75;
+      rider.visible = true;
+      emitBurst(90, WHITE, 3.2);
+      tell(`${ZONES[0].name} — ${ZONES[0].beat}`);
+      announce('Door\'s off. No turning back.');
+    }
+    const xLimit = introBurstDone ? 3.4 : 1.1;
+    rider.position.x = THREE.MathUtils.clamp(
+      rider.position.x + steer * dt * (introBurstDone ? 7.5 : 4), -xLimit, xLimit,
+    );
+    const u = THREE.MathUtils.clamp((introT - introBurstAt) / (introLandAt - introBurstAt), 0, 1);
+    // Emerge through the doorway first (readable, facing the camera), then
+    // accelerate off the porch: slow at the threshold, fast down the ramp.
+    const emerge = u ** 1.45;
+    rider.position.z = THREE.MathUtils.lerp(5.7, 0, emerge);
+    riderHeight = groundHeight(rider.position.x, 0)
+      + THREE.MathUtils.lerp(2.1, 0, u) + Math.sin(u * Math.PI) * 0.85;
+    speed = 0;
+    animate('Idle');
+    if (introT >= introLandAt) {
+      // Touchdown: clock starts, full controls live, speed ramps up the drop
+      hideSubtitle();
+      rider.position.z = 0;
+      riderHeight = groundHeight(rider.position.x, 0);
+      emitBurst(50, WHITE, 2.2);
+      sound.play.land(0.4);
+    }
+  } else if (playing) {
     runTime += dt;
     timeLeft = Math.max(0, timeLeft - dt);
     clockBonusFlash = Math.max(0, clockBonusFlash - dt);
@@ -1624,6 +1792,9 @@ function step(dt) {
       nearHallWarned = true;
       tell(say('nearHall'));
     }
+    if (storyTexts.length && distance >= storyTexts[0][0]) {
+      tell(storyTexts.shift()[1]);
+    }
     if (timeLeft <= 5 && timeLeft > 0) {
       const sec = Math.ceil(timeLeft);
       if (sec < lastTickSec) { lastTickSec = sec; sound.play.tick(); }
@@ -1634,12 +1805,14 @@ function step(dt) {
     steer = readSteer();
     if (readSlide() === null) slideLock = false;
     if (!steer) steerLock = false;
+    if (inHallApproach()) padBoost = 0; // boost cannot carry her over the hall either
     if (recoverTime > 0) {
       recoverTime = Math.max(0, recoverTime - dt);
       speed = THREE.MathUtils.lerp(speed, rideSpeed(distance), 1 - Math.exp(-5 * dt));
     } else {
       padBoost = Math.max(0, padBoost - dt);
-      speed = rideSpeed(distance) + (rush > 0 ? 4 : 0) + (padBoost > 0 ? 6.5 : 0);
+      const launchRamp = Math.min(1, 0.62 + Math.max(0, sinceStart - introLandAt) * 0.55);
+      speed = rideSpeed(distance) * launchRamp + (rush > 0 ? 4 : 0) + (padBoost > 0 ? 6.5 : 0);
     }
     const turboActive = rush > 0 || padBoost > 0;
     document.body.classList.toggle('fast', turboActive || speed > 26);
@@ -1663,17 +1836,26 @@ function step(dt) {
     } else if (timeLeft <= 0) {
       timeUp();
     }
-    // Carve smoothly inside the physical left/right B-netting boundaries with a snow-berm bank!
+    // Carve smoothly between the picket fences and snowbanks edging the street
     const grip = groundTrick?.kind === 'coffin' ? 0.6 : 1; // harder to steer lying down
-    let nextX = x + lean * STEER_SPEED * grip * dt;
+    // The street bends: if she does not steer into the curve she drifts
+    // toward the outside snowbank. Forgiving — the bank nudges her back
+    // and scrubs a little speed, it never crashes her.
+    const drift = -curveSlope(distance) * speed * 0.6;
+    let nextX = x + (lean * STEER_SPEED * grip + drift) * dt;
     if (Math.abs(nextX) > BOUNDARY) {
       const side = Math.sign(nextX);
       nextX = side * BOUNDARY;
-      // Soft snow-berm deflection burst when banking off the boundary netting
+      // Soft snowbank deflection burst when banking off the edge of the street
       if (Math.sign(lean) === side) {
         lean *= 0.45;
         emit(4, WHITE, () => [side * 0.3, 0.25, 0.2, -side * (1.8 + Math.random() * 2), 1 + Math.random() * 1.4, 2]);
       }
+    }
+    // Funnel gently toward the hall doors on the final approach, so she
+    // always arrives through the opening, never through a wing wall
+    if (distance > FINISH_DISTANCE - 70) {
+      nextX = THREE.MathUtils.lerp(nextX, THREE.MathUtils.clamp(nextX, -7, 7), 1 - Math.exp(-1.1 * dt));
     }
     rider.position.x = nextX;
     comboTime = Math.max(0, comboTime - dt);
@@ -1711,9 +1893,45 @@ function step(dt) {
         effects.carve(rider.position.x, riderHeight, groundTrick?.kind === 'coffin' ? Math.random() * 2 - 1 : Math.sign(lean), speed);
       }
     }
+  } else if (arrival && !arrival.panelShown) {
+    // Through the doors and to a stop inside the hall — capped, always.
+    if (!arrival.stopped) {
+      arrival.t += dt;
+      const u = THREE.MathUtils.clamp(arrival.t / arrival.dur, 0, 1);
+      const glide = arrival.kind === 'win' || arrival.to - arrival.from < 30
+        ? 1 - (1 - u) ** 3 // ease-out: fast through the doors, gentle stop
+        : u * u * (3 - 2 * u); // longer late glide: smooth in and out
+      const before = distance;
+      distance = Math.min(HALL_STOP_DISTANCE, THREE.MathUtils.lerp(arrival.from, arrival.to, glide));
+      speed = dt > 0 ? Math.max(0, (distance - before) / dt) : 0;
+      rider.position.x = THREE.MathUtils.lerp(arrival.fromX, arrival.toX, glide);
+      riderHeight = groundHeight(rider.position.x, -distance);
+      if (u >= 1) {
+        arrival.stopped = true;
+        distance = HALL_STOP_DISTANCE;
+        speed = 0;
+        rider.position.x = arrival.toX;
+        // Clear the HUD away so the room — tables, regulars, Doris,
+        // Henderson — is what she (and the player) is looking at
+        hud.hidden = true;
+        hideSubtitle();
+        tell('Doris sips her tea. “Cutting it close, aren’t we?”');
+      }
+    } else {
+      // Stopped inside: hold on the interior before the panel arrives
+      distance = HALL_STOP_DISTANCE;
+      speed = 0;
+      riderHeight = groundHeight(rider.position.x, -distance);
+      arrival.revealT += dt;
+      if (arrival.revealT >= 2.6) {
+        arrival.panelShown = true;
+        arrival.showPanel();
+      }
+    }
   } else {
     speed *= Math.exp(-4 * dt);
     distance += speed * dt;
+    if (finished) distance = Math.min(distance, HALL_STOP_DISTANCE); // never past the hall
     riderHeight = THREE.MathUtils.lerp(riderHeight, groundHeight(x, -distance), ease);
   }
 
@@ -1745,14 +1963,14 @@ function step(dt) {
   moveRamps();
   rails.update(distance, rider.position.x, dressRail);
   startGate.update(dt, distance);
-  checkpoints.update(distance, () => {
+  checkpoints.update(distance, (at) => {
     if (!playing) return;
     addTime(CHECKPOINT_BONUS);
     emitBurst(90, ICE, 3.2);
     sound.play.checkpoint();
-    announce(say('shortcut'));
-  });
-  finishGate.update(distance);
+    announce(at < 600 ? 'Mr. Alvarez waves you through his yard! +18s' : 'Mama Lou waves you through her yard! +18s');
+  }, dt);
+  finishGate.update(distance, dt);
   scenery.update(dt, distance);
   boostPads.update(dt, {
     distance,
@@ -1793,6 +2011,7 @@ function step(dt) {
   sinceStart += dt;
   carveTime = Math.abs(lean) > 0.6 ? carveTime + dt : 0;
   // Sleek protective glow ring at snow level while safeTime > 0 (rider stays 100% solid, zero flicker!)
+  rider.visible = playing ? introBurstDone : (finished || hasCrashed);
   body.visible = true;
   safeAura.visible = playing && safeTime > 0;
   if (safeAura.visible) {
@@ -1810,9 +2029,11 @@ function step(dt) {
 // Picks the body shape for this moment, and how quickly to get into it
 function choosePose(steer) {
   if (!playing) {
-    // Victory celebration after crossing the Peak-to-Base finish line!
+    // Still gliding in through the doors: ride pose until she stops inside
+    if (arrival && !arrival.stopped) return [POSES.ride, 8];
+    // Victory celebration inside the Bingo Hall, seat reclaimed!
     if (finished) return [moveAt('cheer', (performance.now() * 0.001) % 2.4, { hipU: 14 }, 1), 10];
-    // Before the run starts: crouched and gripping the SBX start-gate handles, looking downhill!
+    // Before the run starts she is inside the house, behind the shut door
     if (!hasCrashed) return [POSES.gateReady, 12];
     // After losing the final heart: brief balance-loss flail, then settle cleanly into a realistic seated wipeout
     if (sinceCrash < 0.26) {
@@ -1824,8 +2045,10 @@ function choosePose(steer) {
   }
   // Quick athletic stumble brace (just 0.34s) while keeping steering live
   if (recoverTime > 0) return [moveAt('flail', 1.5, { hipU: 11, lean: 24 }, 0.55), 16];
-  // First moments out of the start gate: explosive SBX pull-and-drive launch posture
-  if (sinceStart < 0.38 && !air && !grind) return [POSES.gatePull, 12];
+  // Bursting through the door: upright and readable as she emerges, then
+  // the explosive launch crouch as she leaves the porch
+  if (sinceStart < introLandAt && !air && !grind) return [POSES.ride, 12];
+  if (sinceStart < introLandAt + 0.3 && !air && !grind) return [POSES.gatePull, 12];
   if (air) {
     const ground = groundHeight(rider.position.x, -distance);
     if (grabHeld) return [POSES.method, 11];
@@ -1853,7 +2076,19 @@ function poseRider(ease) {
   if (u !== null) pitch += Math.atan((RAMP.height * 1.6 * u ** 0.6) / RAMP.length);
   rider.position.y = riderHeight;
   rider.rotation.x = THREE.MathUtils.lerp(rider.rotation.x, pitch, ease);
-  rider.rotation.y = -lean * 0.45;
+  // During the burst she turns her face/body toward the front camera so we
+  // SEE her come out of the house; the turn unwinds as the camera swoops
+  // behind her. Stopped inside the hall she turns toward Doris's table.
+  let storyYaw = 0;
+  if (playing && sinceStart < introSwoopAt) {
+    const unwind = THREE.MathUtils.clamp(
+      (sinceStart - introLandAt) / Math.max(0.01, introSwoopAt - introLandAt), 0, 1,
+    );
+    storyYaw = -0.85 * (1 - unwind);
+  } else if (arrival?.stopped) {
+    storyYaw = 0.55;
+  }
+  rider.rotation.y = -lean * 0.45 + storyYaw + (playing ? Math.atan(curveSlope(distance)) * 0.8 : 0);
   rider.rotation.z = -lean * 0.22;
   // Rotation order XYZ spins first, then flips head over heels down the hill
   leftoverSpin *= 1 - ease * 0.6;
@@ -1889,20 +2124,69 @@ function moveCamera(dt) {
   const chaseY = 3 + cameraHeight * 0.75 + Math.sin(shakeTime * 2.3) * power;
   const chaseZ = 5.4;
   cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
-  const chaseLookX = x + cameraLead;
+  const chaseLookX = x + cameraLead + curveShift(distance + 55, distance) * 0.55;
   const chaseLookY = 0.9 + cameraHeight * 0.6;
   const chaseLookZ = -6;
   const targetFov = baseFov + (calm || !playing ? 0 : (speed - 14) * 0.5 + (air?.big ? 4 : 0) + (rush > 0 ? 5 : 0) + (padBoost > 0 ? 5.5 : 0));
 
-  // Sweeping cinematic alpine drone vista BEFORE Start, diving smoothly down behind her on launch!
+  // Before Start: high on the mountain behind Bertie's house, looking
+  // down over the winding town in the valley below — the whole run home
   if (!hasCrashed && !finished && !playing) {
     vistaTime += dt;
-    const vx = calm ? 11 : Math.sin(vistaTime * 0.24) * 14.5;
-    const vy = calm ? 10.2 : 9.8 + Math.sin(vistaTime * 0.36) * 1.3;
-    const vz = calm ? 12.2 : 11.4 + Math.cos(vistaTime * 0.24) * 3.6;
+    const crestY = hillHeight(0, 0);
+    const vx = calm ? 13 : 13 + Math.sin(vistaTime * 0.22) * 2.2;
+    const vy = crestY + (calm ? 6.5 : 6.5 + Math.sin(vistaTime * 0.3) * 0.6);
+    const vz = calm ? 19 : 19 + Math.cos(vistaTime * 0.22) * 1.6;
     camera.position.set(vx, vy, vz);
-    camera.lookAt(0, 1.8, -32);
+    camera.lookAt(-3, crestY - 3.5, -55);
     camera.fov = THREE.MathUtils.lerp(camera.fov, camera.aspect < 1 ? 62 : 52, 1 - Math.exp(-4 * dt));
+    camera.updateProjectionMatrix();
+    return;
+  }
+
+  // Intro camera: close front three-quarter on the doorway (from her
+  // face side) so we SEE Bertie burst out of the house toward us, then a
+  // swing around behind her as she drops down the high slope into the city
+  if (playing && sinceStart < introSwoopAt) {
+    const crestY = hillHeight(0, 0);
+    const swing = THREE.MathUtils.clamp(
+      (sinceStart - introLandAt) / Math.max(0.01, introSwoopAt - introLandAt), 0, 1,
+    );
+    const swingEase = swing * swing * (3 - 2 * swing);
+    const pushIn = Math.min(1, sinceStart / Math.max(0.01, introBurstAt));
+    const frontX = THREE.MathUtils.lerp(-5.6, -4.5, pushIn);
+    const frontY = crestY + THREE.MathUtils.lerp(3.1, 2.6, pushIn);
+    const frontZ = THREE.MathUtils.lerp(-7.0, -5.2, pushIn);
+    camera.position.set(
+      THREE.MathUtils.lerp(frontX, chaseX, swingEase),
+      THREE.MathUtils.lerp(frontY, chaseY, swingEase),
+      THREE.MathUtils.lerp(frontZ, chaseZ, swingEase),
+    );
+    // Track her out of the doorway, house framed behind her
+    const doorLookY = crestY + 2.7;
+    camera.lookAt(
+      THREE.MathUtils.lerp(rider.position.x * 0.7, chaseLookX, swingEase),
+      THREE.MathUtils.lerp(doorLookY, chaseLookY, swingEase),
+      THREE.MathUtils.lerp(2.9, chaseLookZ, swingEase),
+    );
+    camera.fov = THREE.MathUtils.lerp(camera.aspect < 1 ? 64 : 55, targetFov, swingEase);
+    camera.updateProjectionMatrix();
+    return;
+  }
+
+  // Hall arrival camera: glide in with her and frame the room — Bertie
+  // stopped inside in the foreground, tables of regulars, Doris, Henderson
+  if (arrival && (distance > FINISH_DISTANCE - 70 || arrival.stopped)) {
+    const hallY = hillHeight(0, -FINISH_DISTANCE);
+    const targetPos = new THREE.Vector3(
+      rider.position.x * 0.35 + 3.4,
+      hallY + 3.6,
+      4.6,
+    );
+    const blend = 1 - Math.exp(-2.6 * dt);
+    camera.position.lerp(targetPos, blend);
+    camera.lookAt(rider.position.x * 0.4 - 0.6, hallY + 1.7, -8.5);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, camera.aspect < 1 ? 68 : 58, blend);
     camera.updateProjectionMatrix();
     return;
   }
@@ -1947,7 +2231,7 @@ function showScore() {
   clockEl.classList.toggle('bonus', clockBonusFlash > 0);
   comboEl.hidden = combo < 2;
   put(comboEl, `Combo x${combo}`, 1.35);
-  put(jumpButton, air ? 'Flip' : 'Jump');
+  put(jumpButton, inHallApproach() ? 'Glide in' : air ? 'Flip' : 'Jump');
   put(crystalsEl, String(run.crystals ?? 0), 1.25);
   shieldEl.hidden = !shield;
   turboEl.hidden = padBoost <= 0;
@@ -1958,7 +2242,7 @@ function showScore() {
   bingoCells.forEach((cell, i) => cell.classList.toggle('hit', (bingoMask & (1 << i)) !== 0));
   const nextCp = checkpoints.nextAt(distance);
   const remaining = Math.max(0, Math.round(FINISH_DISTANCE - distance));
-  put(toFinishEl, nextCp ? `Shortcut: ${Math.max(0, Math.round(nextCp - distance))} m` : remaining > 0 ? `Hall: ${remaining} m` : 'BINGO HALL!');
+  put(toFinishEl, nextCp ? `Shortcut: ${Math.max(0, Math.round(nextCp - distance))} m` : remaining > 0 ? `Bingo Hall: ${remaining} m` : 'BINGO HALL!');
   put(runTimeEl, `${remaining} m`);
   courseFill.style.transform = `scaleX(${Math.min(1, distance / FINISH_DISTANCE)})`;
 }
@@ -1996,7 +2280,17 @@ if (import.meta.env.DEV) {
       gripGap: poser?.gripGap(),
       armStretch: poser?.armStretch(),
       timeLeft, stumbles, finished, finishDistance: FINISH_DISTANCE, runTime, recovering: recoverTime > 0,
-      hype, rush, shield, zone: zoneNow.name, crystals: run.crystals ?? 0, bank: progress.crystals,
+      hallStopDistance: HALL_STOP_DISTANCE,
+      hallNoJumpFrom: HALL_NO_JUMP_FROM, hallMaxAirHeight: HALL_MAX_AIR_HEIGHT,
+      curveSlope: curveSlope(distance), curveAhead: curveShift(distance + 80, distance),
+      arrival: arrival && {
+        kind: arrival.kind, stopped: arrival.stopped, revealT: arrival.revealT,
+        panelShown: arrival.panelShown, toX: arrival.toX,
+      },
+      voice: sound.lastVoiceLine(),
+      subtitle: subtitle.hidden ? null : subtitle.textContent,
+      riderZ: rider.position.z, riderVisible: rider.visible,
+      hype, rush, shield, intro: introT, introBurstDone, zone: zoneNow.name, crystals: run.crystals ?? 0, bank: progress.crystals,
       items: items.list(distance),
       trees: trees.filter((tree) => !tree.userData.forest).map((tree) => [tree.position.x, tree.position.z]),
       ramps: ramps.map((ramp) => [ramp.x, ramp.along + distance]),
@@ -2007,7 +2301,7 @@ if (import.meta.env.DEV) {
     setDistance: (value) => { distance = value; },
     fillHype: () => addHype(100),
     giveShield: () => { shield = true; },
-    zones: () => zoneOrder.map((zone) => zone.name),
+    zones: () => ZONES.map((zone) => zone.name),
     measureSound: sound.measureSound,
     look: { THREE, renderer, scene, sun },
   };
@@ -2029,7 +2323,7 @@ async function load() {
   sky.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = sky;
   scene.environment = sky;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.38;
   // Turn the sky so the blue patch sits behind the mountains
   scene.backgroundRotation.y = scene.environmentRotation.y = SKY_TURN;
 

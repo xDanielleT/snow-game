@@ -384,7 +384,7 @@ await check('Best banner hangs at the furthest point, and tips only show at firs
   expect(before.banner === 130 && before.toast && after.banner === 0 && after.toast.startsWith('Furthest'), JSON.stringify([before, after]));
 });
 
-await check('Runs differ: zones change and come in a new order', async () => {
+await check('The route runs in fixed story order to the Bingo Hall', async () => {
   const page = await open('?practice=1');
   const orders = new Set();
   await page.click('#start');
@@ -402,7 +402,9 @@ await check('Runs differ: zones change and come in a new order', async () => {
     orders.add((await again.evaluate(() => window.game.zones())).join());
     await again.context().close();
   }
-  expect(seen.length === 5 && orders.size > 1, `${seen.join(', ')}; ${orders.size} orders`);
+  const route = ["Grandma's Street", 'The Park', 'Main Street', "Neighbors' Yards", 'Bingo Hall'];
+  expect(seen.join('|') === route.join('|') && orders.size === 1 && [...orders][0] === route.join(),
+    `${seen.join(', ')}; ${orders.size} orders: ${[...orders].join(' / ')}`);
   return seen.join(', ');
 });
 

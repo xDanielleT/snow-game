@@ -1,5 +1,6 @@
 // Rails to slide along. Steer into one or land on it, and the board locks on until the end or a jump.
 import * as THREE from 'three';
+import { curveShift, curveSlope } from './route.js';
 
 const LENGTH = 24;
 const POSTS = 4;
@@ -59,7 +60,8 @@ export function createRails(parent, { hillHeight, random, blocked }) {
           onPlace(rail);
         }
         const z = rail.along + distance;
-        rail.group.position.set(rail.x, 0, z);
+        rail.group.position.set(rail.x + curveShift(-rail.along + LENGTH / 2, distance), 0, z);
+        rail.group.rotation.y = -Math.atan(curveSlope(-rail.along + LENGTH / 2));
         rail.group.visible = z > -LENGTH - 160;
       }
     },

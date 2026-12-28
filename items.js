@@ -3,8 +3,9 @@
 // - gold (dauber):   Chunky metallic Golden Lucky Bingo Dauber (5x bingo balls!)
 // - shield:          Emerald-and-gold Lucky Shield Crest with orbiting ring
 // - boost:           Electric orange-gold Second Wind Bolt
-// - clock:           Alpine Stopwatch Medallion (+5s before bingo starts!)
+// - clock:           Henderson's Stopwatch Medallion (+5s before bingo starts!)
 import * as THREE from 'three';
+import { curveShift } from './route.js';
 
 const COUNT = 120;
 export const GOLD_VALUE = 5;
@@ -94,7 +95,7 @@ function makeTokenLayers(parent) {
     { mesh: mk(dauberRingGeo, metallic('#f59e0b', '#fbbf24', 0.38, 0.9, 0.2), 24), spinSpeed: -2.4, tilt: -0.3 },
   ];
 
-  // 3. Layered Alpine Shield Crest
+  // 3. Layered Lucky Shield Crest
   const shieldBackGeo = new THREE.ExtrudeGeometry(makeShieldShape(1.22), {
     depth: 0.08, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2,
   }).translate(0, 0, -0.04);
@@ -229,7 +230,7 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
         if (group && z > -135 && counts[item.kind] < group[0].mesh.instanceMatrix.count) {
           const idx = counts[item.kind]++;
           const bob = Math.sin(time * 3.2 + item.along * 0.4) * 0.1;
-          spot.set(item.x, item.y + bob, z);
+          spot.set(item.x + curveShift(-item.along, distance), item.y + bob, z);
           for (const part of group) {
             spinY.setFromAxisAngle(up, time * part.spinSpeed + item.along * 0.35);
             if (part.tilt) {

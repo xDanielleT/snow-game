@@ -377,7 +377,7 @@ export function styleRider(model) {
     update(dt, { speed = 0, lean = 0, airborne = false, crashing = false } = {}) {
       flutter += dt * (6 + Math.min(30, Math.max(0, speed)) * 0.45);
       const rush = THREE.MathUtils.clamp(speed / 26, 0, 1);
-      // Scarf trails dramatically behind Bertie in the alpine wind!
+      // Scarf trails dramatically behind Bertie in the winter wind!
       const targetX = crashing ? -0.25 : -(0.28 + rush * 0.95 + (airborne ? 0.22 : 0)) + Math.sin(flutter) * 0.09;
       const targetZ = crashing ? 0 : -lean * 0.35 + Math.cos(flutter * 0.8) * 0.08;
       const ease = 1 - Math.exp(-9 * dt);

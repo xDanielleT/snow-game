@@ -20,7 +20,7 @@ export const LINES = {
     "I don't chase. I descend.",
   ],
   bigAir: [
-    'Lord, watch over fools and grandmas.',
+    'Hold on, purse. Hold on.',
     'I can see my porch from here.',
     'If I die, I die fabulous.',
     'Gravity is a suggestion.',
@@ -37,7 +37,7 @@ export const LINES = {
   ],
   shortcut: [
     'Cut through my yard, Bertie! +18s',
-    'Bless you, neighbor! +18s',
+    "You're a gem, neighbor! +18s",
     "I'll bring you a casserole! +18s",
     'Shortcut, sweetheart! +18s',
   ],

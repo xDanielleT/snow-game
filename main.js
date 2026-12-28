@@ -82,7 +82,7 @@ function random() {
   return seed / 2147483647;
 }
 
-const HALF_WIDTH = 20;
+const HALF_WIDTH = 12.5; // cozy street corridor: houses front the kerbs, not an open piste
 const BOUNDARY = HALF_WIDTH - 0.85; // Picket fences and snowbanks edge the street at ±HALF_WIDTH
 const STEER_SPEED = 12.2;
 const TREE_RANGE = 120;
@@ -344,7 +344,7 @@ function placeRamp(ramp, along) {
   ramp.along = along;
   // Near enough to the rider to be reachable, wherever they are on the run
   for (let tries = 0; tries < 30; tries++) {
-    ramp.x = THREE.MathUtils.clamp(rider.position.x + (random() * 2 - 1) * 9, -14, 14);
+    ramp.x = THREE.MathUtils.clamp(rider.position.x + (random() * 2 - 1) * 7, -8.5, 8.5);
     if (!rails.list.some((rail) => lanesClash(ramp, rail))) break;
   }
   const { position } = ramp.mesh.geometry.attributes;
@@ -445,12 +445,12 @@ function drawTrees() {
 
 function placeTree(tree, z) {
   const side = random() < 0.5 ? -1 : 1;
-  let x = side * (HALF_WIDTH + 2.5 + random() ** 1.5 * 34);
+  let x = side * (HALF_WIDTH + 11 + random() ** 1.5 * 30); // forest behind the houses
   // Keep trees clear of her porch, the shortcut gates, and the hall doorway
   const ahead = distance - z;
   const nearCheckpoint = CHECKPOINT_MARKS.some((cp) => Math.abs(ahead - cp) < 16);
   const inHallApproach = ahead > FINISH_DISTANCE - FINISH_APPROACH && ahead < FINISH_DISTANCE + 40;
-  const crowding = ahead < CLEAR_START || nearCheckpoint || inHallApproach ? 0 : Math.min(0.72, (0.17 + (ahead - CLEAR_START) / 1450) * zoneAt(ahead).trees);
+  const crowding = ahead < CLEAR_START || nearCheckpoint || inHallApproach ? 0 : Math.min(0.55, (0.13 + (ahead - CLEAR_START) / 1800) * zoneAt(ahead).trees); // narrower street, fewer trees in it
   if (!tree.userData.forest && !practice && random() < crowding) {
     do x = (random() * 2 - 1) * HALF_WIDTH; while (blocksRamp(x, z - distance) || rails.blocks(x, z - distance) || items.blocks(x, z - distance));
   }

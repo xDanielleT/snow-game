@@ -145,7 +145,7 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
 
   function addLine(riderX) {
     const start = nextLine;
-    const middle = THREE.MathUtils.clamp(riderX + (random() * 2 - 1) * 10, -14, 14);
+    const middle = THREE.MathUtils.clamp(riderX + (random() * 2 - 1) * 7, -8.5, 8.5);
     const sway = (random() * 2 - 1) * 3.5;
     for (let i = 0; i < 7; i++) {
       const along = start - i * 2.6;
@@ -156,17 +156,17 @@ export function createItems(parent, { hillHeight, random, onRamp }) {
     nextLine -= 40 + random() * 24;
 
     if (-start > nextShield) {
-      const x = THREE.MathUtils.clamp(middle + (random() < 0.5 ? -6.5 : 6.5), -16, 16);
+      const x = THREE.MathUtils.clamp(middle + (random() < 0.5 ? -5.5 : 5.5), -9.5, 9.5);
       add('shield', x, hillHeight(x, start) + 1.0, start);
       nextShield = -start + 380 + random() * 240;
     }
     if (-start > nextBoost) {
-      const x = THREE.MathUtils.clamp(middle + (random() < 0.5 ? 5.5 : -5.5), -15, 15);
+      const x = THREE.MathUtils.clamp(middle + (random() < 0.5 ? 5 : -5), -9, 9);
       add('boost', x, hillHeight(x, start - 10) + 0.96, start - 10);
       nextBoost = -start + 210 + random() * 140;
     }
     if (-start > nextClock) {
-      const x = THREE.MathUtils.clamp(middle + (random() * 2 - 1) * 7, -15, 15);
+      const x = THREE.MathUtils.clamp(middle + (random() * 2 - 1) * 6, -9, 9);
       add('clock', x, hillHeight(x, start - 18) + 0.96, start - 18);
       nextClock = -start + 280 + random() * 160;
     }

@@ -27,7 +27,7 @@ export function createRails(parent, { hillHeight, random, blocked }) {
   function place(rail, along, riderX) {
     rail.along = along;
     for (let tries = 0; tries < 30; tries++) {
-      rail.x = THREE.MathUtils.clamp(riderX + (random() * 2 - 1) * 11, -13, 13);
+      rail.x = THREE.MathUtils.clamp(riderX + (random() * 2 - 1) * 8, -8, 8);
       if (!blocked(rail)) break;
     }
     // A straight bar, raised until the bumpiest snow under it still clears

@@ -57,7 +57,7 @@ export function createBoostPads(slope, { hillHeight, random, blocked }) {
     pad.along = along;
     pad.used = false;
     for (let tries = 0; tries < 24; tries++) {
-      pad.x = (random() * 2 - 1) * 14;
+      pad.x = (random() * 2 - 1) * 8.5;
       if (!blocked(pad.x, along)) break;
     }
     const { position } = pad.mesh.geometry.attributes;

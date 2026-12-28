@@ -5,6 +5,7 @@
 //   park, Main Street shop signs, a stuck snowplow, bingo arrows
 // - Snowy hills far behind the town
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { curveShift } from './route.js';
 
 function hash(x, y) {
@@ -147,113 +148,111 @@ const WINDOW_GLOW = ['#ffcb6b', '#ffe9c4', '#bfe3ea', '#ffd9a0'].map(
   (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }),
 );
 
+
+// Merge many small coloured parts into one mesh, so a dense street of
+// houses costs a few draw calls instead of hundreds on a phone.
+const VCOLOR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
+const VCOLOR_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+function mergedParts(parts, material = VCOLOR) {
+  const geos = parts.map(({ geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] }) => {
+    const g = geo.clone();
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(...p),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)),
+      new THREE.Vector3(...s),
+    );
+    g.applyMatrix4(m);
+    const c = new THREE.Color(color);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < g.attributes.position.count; i++) colors.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return g;
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(geos), material);
+  geos.forEach((g) => g.dispose());
+  return mesh;
+}
+const part = (geo, color, p, r, s) => ({ geo, color, p, r, s });
+
 // A town house: painted walls, porch, front door, mailbox, snow on the roof
 function makeTownHouse(index) {
   const g = new THREE.Group();
-  const walls = mat(HOUSE_COLORS[index % HOUSE_COLORS.length], { roughness: 0.9 });
-  const foundation = new THREE.Mesh(GEO.foundation, mat('#6b7280', { roughness: 0.95 }));
-  foundation.position.y = 0.6;
-  const body = new THREE.Mesh(GEO.houseBody, walls);
-  body.position.y = 3.4;
+  const walls = HOUSE_COLORS[index % HOUSE_COLORS.length];
+  const doorColor = ['#6d1a46', '#14532d', '#1d4ed8', '#b45309'][index % 4];
+  const body = mergedParts([
+    part(GEO.foundation, '#6b7280', [0, 0.6, 0]),
+    part(GEO.houseBody, walls, [0, 3.4, 0]),
+    part(GEO.houseRoof, '#edf4fc', [0, 6.5, 0], [0, Math.PI / 4, 0], [1.05, 1, 0.85]),
+    part(GEO.porchRoof, '#7c4a2d', [0, 3.15, 3.45], [0.16, 0, 0]),
+    part(GEO.door, doorColor, [-1.1, 2.55, 2.74]),
+    part(GEO.chimney, '#7a4a3a', [1.9, 7.3, -0.8]),
+    part(GEO.chimneySnow, '#edf4fc', [1.9, 8.32, -0.8]),
+    // Mailbox out front, flag up: somebody's bingo card subscription
+    part(GEO.mailboxPost, '#7c4a2d', [2.9, 0.9, 4.6]),
+    part(GEO.mailbox, '#374151', [2.9, 1.55, 4.6]),
+    part(new THREE.BoxGeometry(0.08, 0.42, 0.08), '#e63946', [3.25, 1.85, 4.3]),
+  ]);
   body.castShadow = true;
-  const roof = new THREE.Mesh(GEO.houseRoof, SNOW);
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.05, 1, 0.85);
-  roof.position.y = 6.5;
-  roof.castShadow = true;
-  const porch = new THREE.Mesh(GEO.porchRoof, WOOD);
-  porch.position.set(0, 3.15, 3.45);
-  porch.rotation.x = 0.16;
-  const door = new THREE.Mesh(GEO.door, mat(['#6d1a46', '#14532d', '#1d4ed8', '#b45309'][index % 4]));
-  door.position.set(-1.1, 2.55, 2.74);
-  g.add(foundation, body, roof, porch, door);
-  const chimney = new THREE.Mesh(GEO.chimney, mat('#7a4a3a', { roughness: 0.95 }));
-  chimney.position.set(1.9, 7.3, -0.8);
-  const chimneySnow = new THREE.Mesh(GEO.chimneySnow, SNOW);
-  chimneySnow.position.set(1.9, 8.32, -0.8);
-  g.add(chimney, chimneySnow);
-  for (let i = 0; i < 3; i++) {
-    const puff = new THREE.Mesh(GEO.smokePuff, SMOKE);
-    puff.position.set(1.9 + i * 0.35, 8.7 + i * 0.75, -0.8 - i * 0.2);
-    puff.scale.setScalar(0.7 + i * 0.45);
-    g.add(puff);
-  }
-  for (const wx of [-2.3, 1.4, 2.55]) {
-    const win = new THREE.Mesh(GEO.window, WINDOW_GLOW[(index + (wx > 0 ? 1 : 0)) % WINDOW_GLOW.length]);
-    win.position.set(wx, wx === 1.4 ? 2.7 : 3.9, 2.73);
-    g.add(win);
-  }
-  // Mailbox out front, flag up — somebody's bingo card subscription
-  const post = new THREE.Mesh(GEO.mailboxPost, WOOD);
-  post.position.set(2.9, 0.9, 4.6);
-  const boxMesh = new THREE.Mesh(GEO.mailbox, mat('#374151', { roughness: 0.5, metalness: 0.4 }));
-  boxMesh.position.set(2.9, 1.55, 4.6);
-  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), mat('#e63946'));
-  flag.position.set(3.25, 1.85, 4.3);
-  g.add(post, boxMesh, flag);
+  const windows = mergedParts(
+    [-2.3, 1.4, 2.55].map((wx) => part(
+      GEO.window,
+      ['#ffcb6b', '#ffe9c4', '#bfe3ea', '#ffd9a0'][(index + (wx > 0 ? 1 : 0)) % 4],
+      [wx, wx === 1.4 ? 2.7 : 3.9, 2.73],
+    )),
+    VCOLOR_GLOW,
+  );
+  const smoke = mergedParts(
+    [0, 1, 2].map((i) => part(
+      GEO.smokePuff, '#d7dee8',
+      [1.9 + i * 0.35, 8.7 + i * 0.75, -0.8 - i * 0.2],
+      [0, 0, 0],
+      [0.7 + i * 0.45, 0.7 + i * 0.45, 0.7 + i * 0.45],
+    )),
+    SMOKE,
+  );
+  g.add(body, windows, smoke);
   return g;
 }
 
 // A car the plough never got to, wearing a thick hat of snow
 function makeBuriedCar(index) {
   const g = new THREE.Group();
-  const paint = mat(['#4361ee', '#e63946', '#2a9d8f', '#f5b82e', '#9d2449', '#64748b'][index % 6], { roughness: 0.45, metalness: 0.25 });
-  const body = new THREE.Mesh(GEO.carBody, paint);
-  body.position.y = 0.42;
-  body.castShadow = true;
-  const top = new THREE.Mesh(GEO.carTop, mat('#1c2b3a', { roughness: 0.25, metalness: 0.3 }));
-  top.position.set(0, 1.15, -0.2);
-  const snowHat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.34, 2.6), SNOW);
-  snowHat.position.set(0, 1.68, -0.2);
-  const hoodSnow = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.3, 1.7), SNOW);
-  hoodSnow.position.set(0, 0.95, 1.45);
-  g.add(body, top, snowHat, hoodSnow);
-  for (const [wx, wz] of [[-1, 1.5], [1, 1.5], [-1, -1.5], [1, -1.5]]) {
-    const wheel = new THREE.Mesh(GEO.wheel, DARK);
-    wheel.position.set(wx * 0.95, 0.3, wz);
-    g.add(wheel);
-  }
+  const paint = ['#4361ee', '#e63946', '#2a9d8f', '#f5b82e', '#9d2449', '#64748b'][index % 6];
+  const car = mergedParts([
+    part(GEO.carBody, paint, [0, 0.42, 0]),
+    part(GEO.carTop, '#1c2b3a', [0, 1.15, -0.2]),
+    part(new THREE.BoxGeometry(2.0, 0.34, 2.6), '#edf4fc', [0, 1.68, -0.2]),
+    part(new THREE.BoxGeometry(2.15, 0.3, 1.7), '#edf4fc', [0, 0.95, 1.45]),
+    ...[[-1, 1.5], [1, 1.5], [-1, -1.5], [1, -1.5]].map(([wx, wz]) => part(GEO.wheel, '#2b3444', [wx * 0.95, 0.3, wz])),
+  ]);
+  car.castShadow = true;
+  g.add(car);
   return g;
 }
 
 function makeSnowman({ hat = null, teacup = false, scarf = '#e63946' } = {}) {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), SNOW);
-  base.position.y = 0.65;
-  base.scale.y = 0.85;
-  const middle = new THREE.Mesh(new THREE.SphereGeometry(0.58, 14, 12), SNOW);
-  middle.position.y = 1.55;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 12), SNOW);
-  head.position.y = 2.35;
-  base.castShadow = middle.castShadow = head.castShadow = true;
-  g.add(base, middle, head);
-  const scarfMesh = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.13, 8, 16).rotateX(Math.PI / 2), mat(scarf, { roughness: 0.95 }));
-  scarfMesh.position.y = 2.02;
-  g.add(scarfMesh);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 8).rotateX(Math.PI / 2), mat('#ff8a24'));
-  nose.position.set(0, 2.35, 0.55);
-  g.add(nose);
+  const parts = [
+    part(new THREE.SphereGeometry(0.85, 14, 12), '#edf4fc', [0, 0.65, 0], [0, 0, 0], [1, 0.85, 1]),
+    part(new THREE.SphereGeometry(0.58, 14, 12), '#edf4fc', [0, 1.55, 0]),
+    part(new THREE.SphereGeometry(0.4, 14, 12), '#edf4fc', [0, 2.35, 0]),
+    part(new THREE.TorusGeometry(0.36, 0.13, 8, 16).rotateX(Math.PI / 2), scarf, [0, 2.02, 0]),
+    part(new THREE.ConeGeometry(0.09, 0.5, 8).rotateX(Math.PI / 2), '#ff8a24', [0, 2.35, 0.55]),
+  ];
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), DARK);
-    eye.position.set(side * 0.15, 2.48, 0.36);
-    g.add(eye);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 6), WOOD);
-    arm.position.set(side * 0.72, 1.75, 0);
-    arm.rotation.z = side * 1.05;
-    g.add(arm);
+    parts.push(part(new THREE.SphereGeometry(0.055, 8, 8), '#2b3444', [side * 0.15, 2.48, 0.36]));
+    parts.push(part(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 6), '#7c4a2d', [side * 0.72, 1.75, 0], [0, 0, side * 1.05]));
   }
   if (hat) {
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.06, 16), mat(hat));
-    brim.position.y = 2.66;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.37, 0.38, 16), mat(hat));
-    crown.position.y = 2.86;
-    g.add(brim, crown);
+    parts.push(part(new THREE.CylinderGeometry(0.52, 0.52, 0.06, 16), hat, [0, 2.66, 0]));
+    parts.push(part(new THREE.CylinderGeometry(0.32, 0.37, 0.38, 16), hat, [0, 2.86, 0]));
   }
   if (teacup) {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.17, 12), mat('#ffffff', { roughness: 0.3 }));
-    cup.position.set(1.08, 2.15, 0.25);
-    g.add(cup);
+    parts.push(part(new THREE.CylinderGeometry(0.17, 0.12, 0.17, 12), '#ffffff', [1.08, 2.15, 0.25]));
   }
+  const snowman = mergedParts(parts);
+  snowman.castShadow = true;
+  g.add(snowman);
   return g;
 }
 
@@ -291,8 +290,66 @@ function makeSignBoard(lines, accent = '#e63946') {
   return group;
 }
 
+// Cross streets Bertie passes through town: gaps in the house frontage
+// with a side street opening each way, a street sign, and a stop sign.
+const INTERSECTIONS = [
+  { at: 210, name: 'ELM ST' },
+  { at: 360, name: 'PINE AVE' },
+  { at: 525, name: 'MAPLE ST' },
+  { at: 690, name: 'CEDAR AVE' },
+  { at: 855, name: 'BIRCH ST' },
+  { at: 1005, name: 'WILLOW AVE' },
+];
+const nearIntersection = (at, pad = 8) => INTERSECTIONS.some((i) => Math.abs(at - i.at) < pad);
+
 export function createCourseScenery(slope, { hillHeight, halfWidth }) {
   const boundaryX = halfWidth + 0.35;
+
+  // 0. The street itself: packed snow and ice between the kerbs, darker
+  // than the yards, with plough tracks and a dashed centre line, so she
+  // is clearly riding down a town street and not an open slope.
+  const streetCanvas = document.createElement('canvas');
+  streetCanvas.width = 256;
+  streetCanvas.height = 256;
+  {
+    const ctx = streetCanvas.getContext('2d');
+    ctx.fillStyle = '#a9bdd2';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = `rgba(${210 + Math.random() * 40},${225 + Math.random() * 25},245,${0.12 + Math.random() * 0.2})`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    // Plough / tyre tracks either side of centre
+    for (const u of [0.24, 0.36, 0.64, 0.76]) {
+      ctx.fillStyle = 'rgba(96,118,142,0.5)';
+      ctx.fillRect(u * 256 - 7, 0, 14, 256);
+      ctx.fillStyle = 'rgba(226,238,250,0.35)';
+      ctx.fillRect(u * 256 - 2, 0, 4, 256);
+    }
+    // Kerb lines
+    ctx.fillStyle = 'rgba(70,90,112,0.85)';
+    ctx.fillRect(2, 0, 5, 256);
+    ctx.fillRect(249, 0, 5, 256);
+    // Dashed centre line
+    ctx.fillStyle = 'rgba(245,184,46,0.75)';
+    ctx.fillRect(126, 26, 4, 64);
+  }
+  const streetTex = new THREE.CanvasTexture(streetCanvas);
+  streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
+  streetTex.colorSpace = THREE.SRGBColorSpace;
+  streetTex.repeat.set(1, 16);
+  const STREET_LEN = 192;
+  const streetGeo = new THREE.PlaneGeometry(halfWidth * 2 + 0.6, STREET_LEN, 10, 64);
+  streetGeo.rotateX(-Math.PI / 2);
+  streetGeo.translate(0, 0, 10 - STREET_LEN / 2);
+  const streetBaseX = Float32Array.from(streetGeo.attributes.position.array.filter((_, i) => i % 3 === 0));
+  const street = new THREE.Mesh(streetGeo, new THREE.MeshStandardMaterial({
+    map: streetTex, roughness: 0.5, metalness: 0.06,
+    polygonOffset: true, polygonOffsetFactor: -2,
+  }));
+  street.receiveShadow = true;
+  street.frustumCulled = false;
+  slope.add(street);
 
   // 1. Picket fences + ploughed snowbanks along both edges of the street
   const SEG_LEN = 12;
@@ -312,20 +369,18 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
   // 2. Streetlights marching down the road
   const lampMat = mat('#2f3e50', { roughness: 0.45, metalness: 0.55 });
   const lampGlow = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
-  const LAMP_STEP = 30;
+  const LAMP_STEP = 26;
   const lamps = Array.from({ length: 10 }, (_, i) => {
     const g = new THREE.Group();
-    const post = new THREE.Mesh(GEO.lampPost, lampMat);
-    post.position.y = 2.7;
+    const post = mergedParts([
+      part(GEO.lampPost, '#2f3e50', [0, 2.7, 0]),
+      part(new THREE.BoxGeometry(1.7, 0.12, 0.12), '#2f3e50', [0.75, 5.35, 0]),
+      part(new THREE.SphereGeometry(0.38, 10, 6), '#edf4fc', [1.55, 5.42, 0], [0, 0, 0], [1, 0.45, 1]),
+    ]);
     post.castShadow = true;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.12), lampMat);
-    arm.position.set(0.75, 5.35, 0);
     const head = new THREE.Mesh(GEO.lampHead, lampGlow);
     head.position.set(1.55, 5.15, 0);
-    const snowCap = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 6), SNOW);
-    snowCap.position.set(1.55, 5.42, 0);
-    snowCap.scale.y = 0.45;
-    g.add(post, arm, head, snowCap);
+    g.add(post, head);
     g.userData.index = i;
     slope.add(g);
     return g;
@@ -353,25 +408,25 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
   slope.add(poles, crossarms, wires);
 
   // 3. Town houses on both sides, recycled as the street rolls by
-  const HOUSE_STEP = 22;
-  const houses = Array.from({ length: 18 }, (_, i) => {
+  const HOUSE_STEP = 16;
+  const houses = Array.from({ length: 28 }, (_, i) => {
     const house = makeTownHouse(i);
     slope.add(house);
     return house;
   });
 
   // 4. Buried cars, trash bins and snowmen near the kerbs
-  const cars = Array.from({ length: 9 }, (_, i) => {
+  const cars = Array.from({ length: 12 }, (_, i) => {
     const car = makeBuriedCar(i);
     slope.add(car);
     return car;
   });
   const bins = Array.from({ length: 8 }, (_, i) => {
-    const bin = new THREE.Mesh(GEO.bin, mat(['#374151', '#14532d', '#6d1a46'][i % 3], { roughness: 0.6, metalness: 0.3 }));
+    const bin = mergedParts([
+      part(GEO.bin, ['#374151', '#14532d', '#6d1a46'][i % 3]),
+      part(new THREE.CylinderGeometry(0.47, 0.47, 0.12, 10), '#edf4fc', [0, 0.58, 0]),
+    ]);
     bin.castShadow = true;
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.12, 10), SNOW);
-    lid.position.y = 0.58;
-    bin.add(lid);
     slope.add(bin);
     return bin;
   });
@@ -392,12 +447,12 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
   };
 
   // The Park: Doris the snowman, hat on, tea in hand, judging silently
-  placeFixed(makeSnowman({ hat: '#f5b82e', teacup: true, scarf: '#9d2449' }), 350, -16.6, 0.5);
+  placeFixed(makeSnowman({ hat: '#f5b82e', teacup: true, scarf: '#9d2449' }), 350, -15.6, 0.5);
   const dorisSign = makeSignBoard([{ text: 'DORIS?', size: 92, y: 120 }, { text: '(snow edition)', size: 54, y: 215 }], '#9d2449');
   dorisSign.scale.setScalar(0.62);
-  placeFixed(dorisSign, 356, -14.2, 0.45);
+  placeFixed(dorisSign, 356, -14.4, 0.45);
   // Park benches under the snow
-  for (const [at, x] of [[292, 16.8], [428, -16.8]]) {
+  for (const [at, x] of [[292, 15.4], [428, -15.4]]) {
     const bench = new THREE.Group();
     const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.95), WOOD);
     seat.position.y = 0.72;
@@ -411,9 +466,9 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
 
   // Main Street: shop signs and the snowplow that gave up
   const louSign = makeSignBoard([{ text: "LOU'S", size: 96, y: 105 }, { text: 'KITCHEN', size: 96, y: 212 }], '#b45309');
-  placeFixed(louSign, 545, 23.5, -0.5);
+  placeFixed(louSign, 545, 16.8, -0.5);
   const hardwareSign = makeSignBoard([{ text: 'HENDERSON', size: 82, y: 105 }, { text: 'HARDWARE', size: 82, y: 212 }], '#14532d');
-  placeFixed(hardwareSign, 645, -23.5, 0.5);
+  placeFixed(hardwareSign, 645, -16.8, 0.5);
   const plow = new THREE.Group();
   const plowBody = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 5.6), mat('#ff8a24', { roughness: 0.55 }));
   plowBody.position.y = 1.15;
@@ -432,16 +487,62 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
     wheel.position.set(wx, 0.55, wz);
     plow.add(wheel);
   }
-  placeFixed(plow, 672, 17.6, 0.28);
+  placeFixed(plow, 672, 14.9, 0.28);
 
   // Neighbors' Yards into Bingo Hall: hand-painted arrows home
   const bingoArrow = makeSignBoard([{ text: 'BINGO →', size: 104, y: 115 }, { text: 'HALL', size: 104, y: 222 }]);
-  placeFixed(bingoArrow, 985, 16.4, -0.35);
+  placeFixed(bingoArrow, 985, 14.6, -0.35);
   const goBertie = makeSignBoard([{ text: 'GO', size: 92, y: 105 }, { text: 'BERTIE!', size: 104, y: 212, color: '#e63946' }], '#6d1a46');
-  placeFixed(goBertie, 1085, -16.4, 0.35);
+  placeFixed(goBertie, 1085, -14.6, 0.35);
   const almostThere = makeSignBoard([{ text: 'ALMOST', size: 88, y: 105 }, { text: 'THERE!', size: 88, y: 212 }], '#2a9d8f');
   almostThere.scale.setScalar(0.85);
-  placeFixed(almostThere, 1140, 16.6, -0.3);
+  placeFixed(almostThere, 1140, 14.8, -0.3);
+
+  // Cross streets: a packed-snow side street opening between the houses
+  // on both sides, corner snowbanks, a street sign, and a stop sign.
+  const sideStreetMat = mat('#a9bdd2', { roughness: 0.55 });
+  for (const [idx, cross] of INTERSECTIONS.entries()) {
+    const g = new THREE.Group();
+    const trim = [];
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(38, 11).rotateX(-Math.PI / 2), sideStreetMat);
+      strip.position.set(side * (halfWidth + 18), 0.06, 0);
+      strip.receiveShadow = true;
+      g.add(strip);
+      // Dashed centre line running away down the side street
+      for (let d = 0; d < 4; d++) {
+        trim.push(part(new THREE.BoxGeometry(2.4, 0.05, 0.45), '#f5b82e', [side * (halfWidth + 4 + d * 7), 0.12, 0]));
+      }
+      // Corner snowbanks where the plough turned
+      for (const cz of [-6.4, 6.4]) {
+        trim.push(part(new THREE.SphereGeometry(1, 10, 8), '#edf4fc',
+          [side * (halfWidth + 1.1), 0.25, cz], [0, 0, 0], [2.2, 0.85, 1.7]));
+      }
+      // A house set back on the far corner, facing the side street
+      const cornerHouse = makeTownHouse(idx * 2 + (side > 0 ? 1 : 0) + 3);
+      cornerHouse.position.set(side * (halfWidth + 13), -1.5, side > 0 ? -13.5 : 13.5);
+      cornerHouse.rotation.y = side > 0 ? Math.PI : 0;
+      g.add(cornerHouse);
+    }
+    const trimMesh = mergedParts(trim);
+    trimMesh.castShadow = true;
+    g.add(trimMesh);
+    const sign = makeSignBoard([{ text: cross.name, size: 92, y: 160 }], '#14532d');
+    sign.scale.setScalar(0.52);
+    sign.position.set(halfWidth + 1.6, 0, 7.6);
+    sign.rotation.y = -0.3;
+    g.add(sign);
+    const stopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.1, 8), DARK);
+    stopPole.position.set(-(halfWidth + 1.4), 1.55, -7.4);
+    const stopSign = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.62, 0.08, 8).rotateX(Math.PI / 2),
+      mat('#c81e1e', { roughness: 0.5 }),
+    );
+    stopSign.position.set(-(halfWidth + 1.4), 3.3, -7.4);
+    stopSign.rotation.z = Math.PI / 8;
+    g.add(stopPole, stopSign);
+    placeFixed(g, cross.at, 0, 0);
+  }
 
   // City rooftops below the crest: from Bertie's door the town spreads out
   // underneath her, and she weaves down into it. Taller blocks with lit
@@ -449,32 +550,34 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
   const cityColors = ['#8a5a44', '#6d7f92', '#a2678a', '#7fa6a3', '#b5542d', '#5d6d8a'];
   const makeCityBlock = (w, h, d, color, seed) => {
     const g = new THREE.Group();
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, { roughness: 0.92 }));
-    tower.position.y = h / 2;
+    const tower = mergedParts([
+      part(new THREE.BoxGeometry(w, h, d), color, [0, h / 2, 0]),
+      part(new THREE.BoxGeometry(w + 0.5, 0.55, d + 0.5), '#edf4fc', [0, h + 0.25, 0]),
+    ]);
     tower.castShadow = true;
-    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.55, d + 0.5), SNOW);
-    roofCap.position.y = h + 0.25;
-    g.add(tower, roofCap);
+    g.add(tower);
     const cols = Math.max(2, Math.floor(w / 2.2));
     const rows = Math.max(3, Math.floor(h / 2.6));
+    const wins = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (hash(seed + r * 7, c * 3) < 0.35) continue;
-        const win = new THREE.Mesh(
+        wins.push(part(
           GEO.window,
-          WINDOW_GLOW[Math.floor(hash(seed + c, r) * WINDOW_GLOW.length)],
-        );
-        win.position.set(-w / 2 + (c + 0.5) * (w / cols), 1.8 + r * ((h - 2.6) / rows), d / 2 + 0.03);
-        win.scale.setScalar(0.85);
-        g.add(win);
+          ['#ffcb6b', '#ffe9c4', '#bfe3ea', '#ffd9a0'][Math.floor(hash(seed + c, r) * 4)],
+          [-w / 2 + (c + 0.5) * (w / cols), 1.8 + r * ((h - 2.6) / rows), d / 2 + 0.03],
+          [0, 0, 0],
+          [0.85, 0.85, 0.85],
+        ));
       }
     }
+    if (wins.length) g.add(mergedParts(wins, VCOLOR_GLOW));
     return g;
   };
   const skyline = [
-    [225, -38, 11, 13], [225, -26.5, 9, 10], [225, 26.5, 9, 11], [225, 38, 11, 15],
-    [268, -47, 13, 17], [268, -33, 10, 12], [268, 33, 10, 14], [268, 47, 13, 18],
-    [315, -41, 12, 15], [315, 41, 12, 13], [360, -50, 14, 19], [360, 50, 14, 16],
+    [225, -31, 11, 13], [225, -22.5, 9, 10], [225, 22.5, 9, 11], [225, 31, 11, 15],
+    [268, -38, 13, 17], [268, -27, 10, 12], [268, 27, 10, 14], [268, 38, 13, 18],
+    [315, -33, 12, 15], [315, 33, 12, 13], [360, -40, 14, 19], [360, 40, 14, 16],
   ];
   skyline.forEach(([at, x, w, h], i) => {
     placeFixed(makeCityBlock(w, h, 9, cityColors[i % cityColors.length], i * 13 + 5), at, x, x > 0 ? -0.12 : 0.12);
@@ -527,6 +630,19 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
 
   return {
     update(dt, distance) {
+      // Street surface hugging the hill and the bend
+      {
+        const { position } = streetGeo.attributes;
+        for (let i = 0; i < position.count; i++) {
+          const x = streetBaseX[i];
+          const along = position.getZ(i) - distance;
+          position.setY(i, hillHeight(x, along) + 0.05);
+          position.setX(i, x + curveShift(-along, distance));
+        }
+        position.needsUpdate = true;
+        streetTex.offset.y = (distance / (STREET_LEN / 16)) % 1;
+      }
+
       // Fences, rails and snowbanks anchored to the hill
       const baseSeg = Math.floor(distance / SEG_LEN);
       let picketIdx = 0;
@@ -536,6 +652,26 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
         const segNum = baseSeg + i;
         const along = -segNum * SEG_LEN;
         const z = along + distance;
+        if (nearIntersection(segNum * SEG_LEN + SEG_LEN / 2, 7)) {
+          // Cross street opening: no fence or bank across the side street.
+          // Park the instances underground so counts stay simple.
+          for (let p = 0; p < 6 * 2; p++) {
+            pos.set(0, -60, z); quat.identity(); scl.set(1, 1, 1);
+            mat4.compose(pos, quat, scl);
+            pickets.setMatrixAt(picketIdx++, mat4);
+          }
+          for (let p = 0; p < 2 * 2; p++) {
+            pos.set(0, -60, z); quat.identity(); scl.set(1, 1, 1);
+            mat4.compose(pos, quat, scl);
+            rails.setMatrixAt(railIdx++, mat4);
+          }
+          for (let p = 0; p < 3 * 2; p++) {
+            pos.set(0, -60, z); quat.identity(); scl.set(1, 1, 1);
+            mat4.compose(pos, quat, scl);
+            banks.setMatrixAt(bankIdx++, mat4);
+          }
+          continue;
+        }
         for (const side of [-1, 1]) {
           const x = side * boundaryX;
           for (let p = 0; p < 6; p++) {
@@ -591,7 +727,7 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
           const n = basePole + i - 1;
           const along = -n * POLE_STEP - 10;
           const z = along + distance;
-          const x = -(halfWidth + 1.9);
+          const x = -(halfWidth + 1.15);
           const bend = curveShift(-along, distance);
           const groundY = hillHeight(x, along);
           pos.set(x + bend, groundY + 4.1, z);
@@ -631,8 +767,8 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
         const side = i % 2 === 0 ? -1 : 1;
         const along = -slot * HOUSE_STEP - 18 - (side > 0 ? 8 : 0);
         const z = along + distance;
-        const x = side * (halfWidth + 5.7);
-        house.visible = z > -190 && z < 28;
+        const x = side * (halfWidth + 5.4);
+        house.visible = z > -190 && z < 28 && !nearIntersection(-along, 10);
         house.position.set(x + curveShift(-along, distance), hillHeight(x, along) - 1.5, z);
         house.rotation.y = side > 0 ? -Math.PI / 2 + 0.18 : Math.PI / 2 - 0.18;
       });
@@ -640,20 +776,21 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
       cars.forEach((car, i) => {
         const side = i % 2 === 0 ? 1 : -1;
         recycle(car, distance, {
-          period: 260, offset: i * 29 + 20, x: side * (halfWidth + 2.7), y: -0.25,
+          period: 300, offset: i * 25 + 20, x: side * (halfWidth + 1.55), y: -0.25,
           rotationY: side > 0 ? 0.06 : Math.PI - 0.06,
         });
+        if (car.visible && nearIntersection(distance - car.position.z, 9)) car.visible = false;
       });
       bins.forEach((bin, i) => {
         const side = i % 2 === 0 ? -1 : 1;
         recycle(bin, distance, {
-          period: 210, offset: i * 27 + 9, x: side * (halfWidth + 1.0), y: 0.45,
+          period: 210, offset: i * 27 + 9, x: side * (halfWidth + 0.85), y: 0.45,
         });
       });
       snowmen.forEach((snowman, i) => {
         const side = i % 2 === 0 ? 1 : -1;
         recycle(snowman, distance, {
-          period: 300, offset: i * 61 + 38, x: side * (halfWidth + 2.3), y: -0.1,
+          period: 300, offset: i * 61 + 38, x: side * (halfWidth + 2.6), y: -0.1,
           rotationY: side > 0 ? -0.7 : 0.7,
         });
       });
@@ -675,8 +812,8 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
           weavePoles.setMatrixAt(poleIdx++, mat4);
         }
         for (let i = 0; i < PENNANTS_PER_GATE; i++) {
-          const fx = -19 + (i / (PENNANTS_PER_GATE - 1)) * 38;
-          const sag = 1.25 * (1 - (fx / 19) ** 2);
+          const fx = -13.2 + (i / (PENNANTS_PER_GATE - 1)) * 26.4;
+          const sag = 1.25 * (1 - (fx / 13.2) ** 2);
           pos.set(fx + bend, baseY + 7.1 - sag, z);
           quat.setFromAxisAngle(up, gate.side * 0.35);
           scl.set(1, 1, 1);
@@ -684,8 +821,8 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
           pennants.setMatrixAt(pennantIdx++, mat4);
         }
         // The disc hangs on the side to carve toward
-        const discX = gate.side * 8.5;
-        pos.set(discX + bend, baseY + 7.1 - 1.25 * (1 - (discX / 19) ** 2) - 1.15, z);
+        const discX = gate.side * 6;
+        pos.set(discX + bend, baseY + 7.1 - 1.25 * (1 - (discX / 13.2) ** 2) - 1.15, z);
         quat.identity();
         mat4.compose(pos, quat, scl);
         weaveDiscs.setMatrixAt(discIdx++, mat4);

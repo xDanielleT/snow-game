@@ -26,10 +26,17 @@ test('a coffin slide into a backflip beats a plain backflip', () => {
   assert.equal(coffin.name, 'Coffin + Backflip');
   assert.ok(coffin.points > plain.points);
 });
-test('ground tricks need half a second and stop earning', () => {
-  assert.equal(scoreGroundTrick('coffin', 0.4), 0);
-  assert.ok(scoreGroundTrick('coffin', 1) > 0);
+test('ground tricks pay from a short hold and stop earning', () => {
+  assert.equal(scoreGroundTrick('coffin', 0.2), 0);
+  assert.ok(scoreGroundTrick('coffin', 0.3) > 0);
+  assert.equal(scoreGroundTrick('coffin', 1), 100);
   assert.equal(scoreGroundTrick('coffin', 3), scoreGroundTrick('coffin', 30));
+  assert.equal(scoreGroundTrick('coffin', 30), 250);
+});
+test('a short grab on a flat jump still scores', () => {
+  const trick = scoreTrick({ spin: 0, flip: 0, grab: 0.2 });
+  assert.equal(trick.name, 'Method');
+  assert.ok(trick.points > 0);
 });
 test('landing sideways or upside down is a crash', () => {
   assert.ok(isCleanLanding({ spin: PI, flip: PI * 2 }));

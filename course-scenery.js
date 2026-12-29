@@ -6,7 +6,7 @@
 // - Snowy hills far behind the town
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { curveShift } from './route.js';
+import { curveShift, curveHeading } from './route.js';
 
 function hash(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -79,7 +79,7 @@ export function addSnowyHills(scene, rockMaps) {
       depth: 440,
       segX: 56,
       segZ: 90,
-      height: 74,
+      height: 86,
       seedX: side < 0 ? 4.2 : 11.8,
       seedZ: side < 0 ? 2.5 : 8.4,
       rockMaps,
@@ -99,7 +99,7 @@ export function addSnowyHills(scene, rockMaps) {
     depth: 220,
     segX: 160,
     segZ: 50,
-    height: 108,
+    height: 132,
     seedX: 16.4,
     seedZ: 19.2,
     rockMaps,
@@ -109,7 +109,7 @@ export function addSnowyHills(scene, rockMaps) {
       return THREE.MathUtils.smoothstep(back, 0, 0.72) * edge;
     },
   });
-  farHills.position.set(0, -46, -375);
+  farHills.position.set(0, -40, -345);
   scene.add(farHills);
 }
 
@@ -214,6 +214,100 @@ function makeTownHouse(index) {
   return g;
 }
 
+// Historic brick Main Street: 2 to 4 story buildings fronting the kerb,
+// storefronts with awnings below, lit windows above, snow on the parapet.
+// One shared procedural brick texture, tinted per building.
+let brickTexture = null;
+function makeBrickTexture() {
+  if (brickTexture) return brickTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#c9b096'; // mortar
+  ctx.fillRect(0, 0, 256, 256);
+  const brickW = 42;
+  const brickH = 18;
+  for (let row = 0; row * brickH < 256; row++) {
+    const offset = row % 2 ? -brickW / 2 : 0;
+    for (let col = -1; col * brickW < 256; col++) {
+      const shade = 0.82 + hash(row * 3.1, col * 7.7) * 0.36;
+      ctx.fillStyle = `rgb(${Math.round(154 * shade)},${Math.round(74 * shade)},${Math.round(52 * shade)})`;
+      ctx.fillRect(offset + col * brickW + 2, row * brickH + 2, brickW - 4, brickH - 4);
+    }
+  }
+  brickTexture = new THREE.CanvasTexture(canvas);
+  brickTexture.wrapS = brickTexture.wrapT = THREE.RepeatWrapping;
+  brickTexture.colorSpace = THREE.SRGBColorSpace;
+  return brickTexture;
+}
+const BRICK_TINTS = ['#ffffff', '#e8c9b8', '#cfa08c', '#f2ddc8', '#d9b8a6'];
+function makeBrickBuilding(index) {
+  const g = new THREE.Group();
+  const stories = 2 + (index % 3); // 2, 3, or 4 stories
+  const h = 3.2 + stories * 2.9;
+  const w = 10.5;
+  const d = 7;
+  const brickMat = new THREE.MeshStandardMaterial({
+    map: makeBrickTexture(), color: BRICK_TINTS[index % BRICK_TINTS.length], roughness: 0.92,
+  });
+  brickMat.map = brickMat.map.clone();
+  brickMat.map.repeat.set(2.2, h / 4.5);
+  brickMat.map.needsUpdate = true;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brickMat);
+  body.position.y = h / 2;
+  body.castShadow = true;
+  g.add(body);
+  const awningColor = ['#14532d', '#6d1a46', '#1d4ed8', '#b45309', '#0f766e'][index % 5];
+  const trim = [
+    // Snowy parapet and cornice
+    part(new THREE.BoxGeometry(w + 0.5, 0.4, d + 0.5), '#edf4fc', [0, h + 0.18, 0]),
+    part(new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3), '#e8dcc8', [0, h - 0.35, 0]),
+    // Storefront glass, sign band, and sloped awning over the sidewalk
+    part(new THREE.BoxGeometry(w - 1.6, 2.5, 0.18), '#22384a', [0, 1.45, d / 2 + 0.05]),
+    part(new THREE.BoxGeometry(w - 0.8, 0.85, 0.22), awningColor, [0, 3.15, d / 2 + 0.08]),
+    part(new THREE.BoxGeometry(w - 1.2, 0.14, 1.7), awningColor, [0, 2.78, d / 2 + 0.85], [0.42, 0, 0]),
+    part(new THREE.BoxGeometry(w - 1.2, 0.1, 1.5), '#edf4fc', [0, 2.92, d / 2 + 0.82], [0.42, 0, 0]),
+    part(new THREE.BoxGeometry(1.15, 2.4, 0.16), '#3a2a20', [w / 2 - 1.1, 1.3, d / 2 + 0.1]),
+  ];
+  const trimMesh = mergedParts(trim);
+  trimMesh.castShadow = true;
+  g.add(trimMesh);
+  const wins = [];
+  for (let floor = 0; floor < stories; floor++) {
+    for (let c = 0; c < 4; c++) {
+      if (hash(index * 11 + floor, c * 5) < 0.22) continue;
+      wins.push(part(
+        GEO.window,
+        ['#ffcb6b', '#ffe9c4', '#bfe3ea', '#ffd9a0'][(index + floor + c) % 4],
+        [-w / 2 + (c + 0.5) * (w / 4), 4.6 + floor * 2.9, d / 2 + 0.04],
+        [0, 0, 0], [0.95, 1.15, 1],
+      ));
+    }
+  }
+  if (wins.length) g.add(mergedParts(wins, VCOLOR_GLOW));
+  return g;
+}
+
+// Ornate double-globe lamp for the downtown kerbs
+function makeOrnateLamp() {
+  const g = new THREE.Group();
+  const post = mergedParts([
+    part(new THREE.CylinderGeometry(0.07, 0.13, 4.6, 8), '#22303d', [0, 2.3, 0]),
+    part(new THREE.CylinderGeometry(0.3, 0.42, 0.5, 8), '#22303d', [0, 0.25, 0]),
+    part(new THREE.BoxGeometry(1.5, 0.1, 0.1), '#22303d', [0, 4.55, 0]),
+    part(new THREE.SphereGeometry(0.3, 10, 6), '#edf4fc', [-0.68, 4.78, 0], [0, 0, 0], [1, 0.45, 1]),
+    part(new THREE.SphereGeometry(0.3, 10, 6), '#edf4fc', [0.68, 4.78, 0], [0, 0, 0], [1, 0.45, 1]),
+  ]);
+  post.castShadow = true;
+  const globes = mergedParts(
+    [-0.68, 0.68].map((x) => part(new THREE.SphereGeometry(0.27, 12, 10), '#ffd9a0', [x, 4.55, 0])),
+    VCOLOR_GLOW,
+  );
+  g.add(post, globes);
+  return g;
+}
+
 // A car the plough never got to, wearing a thick hat of snow
 function makeBuriedCar(index) {
   const g = new THREE.Group();
@@ -293,11 +387,11 @@ function makeSignBoard(lines, accent = '#e63946') {
 // Cross streets Bertie passes through town: gaps in the house frontage
 // with a side street opening each way, a street sign, and a stop sign.
 const INTERSECTIONS = [
-  { at: 210, name: 'ELM ST' },
+  { at: 200, name: 'ELM ST' },
   { at: 360, name: 'PINE AVE' },
-  { at: 525, name: 'MAPLE ST' },
-  { at: 690, name: 'CEDAR AVE' },
-  { at: 855, name: 'BIRCH ST' },
+  { at: 520, name: 'MAPLE ST' },
+  { at: 680, name: 'CEDAR AVE' },
+  { at: 840, name: 'BIRCH ST' },
   { at: 1005, name: 'WILLOW AVE' },
 ];
 const nearIntersection = (at, pad = 8) => INTERSECTIONS.some((i) => Math.abs(at - i.at) < pad);
@@ -436,6 +530,30 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
     return snowman;
   });
 
+  // Snowy pines between the residential houses, instanced so a dense
+  // tree line costs two draw calls
+  const PINE_COUNT = 26;
+  const pineCones = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(1.7, 5.2, 8),
+    mat('#2e5d4b', { roughness: 0.95 }),
+    PINE_COUNT,
+  );
+  const pineSnow = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(1.25, 3.4, 8),
+    SNOW,
+    PINE_COUNT,
+  );
+  const pineTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.16, 0.22, 1.4, 6),
+    WOOD,
+    PINE_COUNT,
+  );
+  for (const mesh of [pineCones, pineSnow, pineTrunks]) {
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    slope.add(mesh);
+  }
+
   // 5. Fixed story props at their spots on Bertie's route.
   //    `at` is metres from her front door; the hall is at 1200.
   const fixed = [];
@@ -488,6 +606,45 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
     plow.add(wheel);
   }
   placeFixed(plow, 672, 14.9, 0.28);
+
+  // Turn cues before each corner: a hand-painted arrow on the outside
+  // of the turn, so the new direction reads before she reaches it
+  for (const [at, dir] of [[200, 1], [360, -1], [520, 1], [680, -1], [840, 1]]) {
+    const cue = makeSignBoard(
+      [{ text: dir > 0 ? 'TURN \u2192' : '\u2190 TURN', size: 88, y: 160 }],
+      '#6d1a46',
+    );
+    cue.scale.setScalar(0.62);
+    placeFixed(cue, at - 58, -dir * (halfWidth + 2.2), dir * 0.3);
+  }
+
+  // Downtown Main Street (480 to 720): historic brick buildings fronting
+  // both kerbs, ornate lamps, and parked cars along both sides. The
+  // recycled houses and picket fences step aside for this stretch.
+  let brickIndex = 0;
+  for (let at = 474; at <= 726; at += 17) {
+    for (const side of [-1, 1]) {
+      if (nearIntersection(at, 12)) continue;
+      placeFixed(
+        makeBrickBuilding(brickIndex++),
+        at + (side > 0 ? 8 : 0),
+        side * (halfWidth + 4.9),
+        side > 0 ? -Math.PI / 2 : Math.PI / 2,
+      );
+    }
+  }
+  for (let at = 486; at <= 720; at += 23) {
+    for (const side of [-1, 1]) {
+      if (nearIntersection(at, 10)) continue;
+      placeFixed(makeBuriedCar(brickIndex++), at + (side > 0 ? 11 : 0), side * (halfWidth + 1.55), side > 0 ? 0.05 : Math.PI - 0.05);
+    }
+  }
+  for (let at = 492; at <= 716; at += 34) {
+    for (const side of [-1, 1]) {
+      if (nearIntersection(at, 9)) continue;
+      placeFixed(makeOrnateLamp(), at + (side > 0 ? 17 : 0), side * (halfWidth + 1.05), 0);
+    }
+  }
 
   // Neighbors' Yards into Bingo Hall: hand-painted arrows home
   const bingoArrow = makeSignBoard([{ text: 'BINGO →', size: 104, y: 115 }, { text: 'HALL', size: 104, y: 222 }]);
@@ -625,7 +782,7 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
     object.visible = z > -185 && z < 26;
     if (!object.visible) return;
     object.position.set(x + curveShift(distance - z, distance), hillHeight(x, z - distance) + y, z);
-    object.rotation.y = rotationY;
+    object.rotation.y = rotationY + curveHeading(distance - z);
   }
 
   return {
@@ -672,19 +829,20 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
           }
           continue;
         }
+        const downtown = segNum * SEG_LEN > 462 && segNum * SEG_LEN < 738;
         for (const side of [-1, 1]) {
           const x = side * boundaryX;
           for (let p = 0; p < 6; p++) {
             const pz = z - p * (SEG_LEN / 6);
-            pos.set(x + curveShift(distance - pz, distance), hillHeight(x, pz - distance) + 0.55, pz);
-            quat.setFromAxisAngle(up, side * 0.06 * Math.sin(segNum * 3 + p));
+            pos.set(x + curveShift(distance - pz, distance), downtown ? -60 : hillHeight(x, pz - distance) + 0.55, pz);
+            quat.setFromAxisAngle(up, curveHeading(distance - pz) + side * 0.06 * Math.sin(segNum * 3 + p));
             scl.set(1, 1, 1);
             mat4.compose(pos, quat, scl);
             pickets.setMatrixAt(picketIdx++, mat4);
           }
           for (const railY of [0.42, 0.92]) {
-            pos.set(x + curveShift(distance - (z - SEG_LEN / 2), distance), hillHeight(x, along - SEG_LEN / 2) + railY, z - SEG_LEN / 2);
-            quat.identity();
+            pos.set(x + curveShift(distance - (z - SEG_LEN / 2), distance), downtown ? -60 : hillHeight(x, along - SEG_LEN / 2) + railY, z - SEG_LEN / 2);
+            quat.setFromAxisAngle(up, curveHeading(distance - (z - SEG_LEN / 2)));
             mat4.compose(pos, quat, scl);
             rails.setMatrixAt(railIdx++, mat4);
           }
@@ -716,7 +874,7 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
         const x = side * (halfWidth + 1.3);
         lamp.visible = z > -185 && z < 26;
         lamp.position.set(x + curveShift(-along, distance), hillHeight(x, along) - 0.1, z);
-        lamp.rotation.y = side < 0 ? 0 : Math.PI;
+        lamp.rotation.y = (side < 0 ? 0 : Math.PI) + curveHeading(-along);
       });
 
       // Utility poles + wires following the bend
@@ -767,11 +925,42 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
         const side = i % 2 === 0 ? -1 : 1;
         const along = -slot * HOUSE_STEP - 18 - (side > 0 ? 8 : 0);
         const z = along + distance;
-        const x = side * (halfWidth + 5.4);
-        house.visible = z > -190 && z < 28 && !nearIntersection(-along, 10);
+        const x = side * (halfWidth + 4.7);
+        house.visible = z > -190 && z < 28 && !nearIntersection(-along, 10) && !(-along > 462 && -along < 738);
         house.position.set(x + curveShift(-along, distance), hillHeight(x, along) - 1.5, z);
-        house.rotation.y = side > 0 ? -Math.PI / 2 + 0.18 : Math.PI / 2 - 0.18;
+        house.rotation.y = (side > 0 ? -Math.PI / 2 + 0.18 : Math.PI / 2 - 0.18) + curveHeading(-along);
       });
+
+      // Pines between houses on the residential stretches
+      {
+        const basePine = Math.floor(distance / 15);
+        for (let i = 0; i < PINE_COUNT; i++) {
+          const slot = basePine + Math.floor(i / 2) - 1;
+          const side = i % 2 === 0 ? -1 : 1;
+          const along = -slot * 15 - 10 - (side > 0 ? 7 : 0);
+          const z = along + distance;
+          const at = -along;
+          const x = side * (halfWidth + 8.6 + hash(slot, side) * 2.5);
+          const hide = z < -190 || z > 28 || nearIntersection(at, 10) || (at > 462 && at < 738);
+          const scale = hide ? 0.001 : 0.85 + hash(slot * 3, side) * 0.55;
+          const groundY = hillHeight(x, along) - 0.4;
+          const bend = curveShift(at, distance);
+          quat.identity();
+          scl.set(scale, scale, scale);
+          pos.set(x + bend, groundY + 0.7 * scale, z);
+          mat4.compose(pos, quat, scl);
+          pineTrunks.setMatrixAt(i, mat4);
+          pos.y = groundY + (1.4 + 2.6) * scale;
+          mat4.compose(pos, quat, scl);
+          pineCones.setMatrixAt(i, mat4);
+          pos.y = groundY + (1.4 + 3.6) * scale;
+          mat4.compose(pos, quat, scl);
+          pineSnow.setMatrixAt(i, mat4);
+        }
+        pineCones.instanceMatrix.needsUpdate = true;
+        pineSnow.instanceMatrix.needsUpdate = true;
+        pineTrunks.instanceMatrix.needsUpdate = true;
+      }
 
       cars.forEach((car, i) => {
         const side = i % 2 === 0 ? 1 : -1;
@@ -841,7 +1030,7 @@ export function createCourseScenery(slope, { hillHeight, halfWidth }) {
         object.visible = z > -185 && z < 24;
         if (object.visible) {
           object.position.set(x + curveShift(at, distance), hillHeight(x, -at) - 0.08, z);
-          object.rotation.y = rotationY;
+          object.rotation.y = rotationY + curveHeading(at);
         }
       }
     },

@@ -1,5 +1,5 @@
-// Restyles the rider into Grandma Bertie (short for Alberta) — spunky Black grandma pro snowboarder:
-// - Silver-grey box braids & bun peeking out under her cozy cream knit beanie
+// Restyles the rider into Grandma Bertie (short for Alberta), spunky Black grandma pro snowboarder:
+// - Long grey hair flowing from underneath her cozy cream knit beanie
 // - Gold-rimmed glasses, rich warm brown skin, berry-plum winter coat & charcoal snow pants
 // - Long trailing knitted burgundy-and-gold scarf with live wind flutter
 // - Lucky quilted bingo purse slung on her arm (she refuses to put it down!)
@@ -214,7 +214,7 @@ export function styleRider(model) {
       if (/^Snowboard(_\d+)?$/i.test(node.name)) boardBone = node;
     }
     if (node.isMesh && node.name === 'Object_9') {
-      // Hide the old pink plastic snowboard — Grandma Bertie rides her ripped-off Front Door!
+      // Hide the old pink plastic snowboard. Grandma Bertie rides her ripped-off Front Door!
       node.visible = false;
     }
     if (node.isMesh && node.name !== 'Object_9' && !node.material.transparent && node.material.map) {
@@ -303,6 +303,66 @@ export function styleRider(model) {
     accessories.add(puff);
   }
 
+  // Long grey hair flowing from underneath her hat: tapered ribbon locks
+  // down her back and sides. Each lock pivots at the beanie rim so the
+  // update loop can stream it behind her with speed, lean, and air.
+  // Vertex colours give silver, mid grey, and darker strands so the hair
+  // still reads against snow at phone size. Eleven cheap ribbons, no sim.
+  const hairMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide,
+  });
+  const hairLocks = [];
+  const hairShades = ['#c9d1db', '#98a2ae', '#68727f', '#b4bcc7', '#7d8794'];
+  function makeHairLock(length, width, phase, shade) {
+    const segments = 7;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    const base = new THREE.Color(shade);
+    const tip = base.clone().multiplyScalar(0.82);
+    for (let s = 0; s <= segments; s++) {
+      const t = s / segments;
+      const y = -length * t;
+      // Gentle S curve backward, so locks rest over her coat and scarf
+      const z = -0.015 - Math.sin(t * Math.PI * 0.72) * 0.075;
+      const x = Math.sin(t * 4.2 + phase) * 0.012 * t;
+      const half = width * 0.5 * (1 - t * 0.82);
+      positions.push(x - half, y, z, x + half, y, z);
+      const c = base.clone().lerp(tip, t);
+      colors.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      if (s < segments) {
+        const a = s * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const lock = new THREE.Mesh(geo, hairMat);
+    lock.castShadow = true;
+    lock.frustumCulled = false;
+    return lock;
+  }
+  for (let i = -5; i <= 5; i++) {
+    const a = i * 0.27; // around the back and sides of the beanie rim
+    const pivot = new THREE.Group();
+    pivot.name = 'BertieHairLock';
+    pivot.position.set(Math.sin(a) * 0.148, 0.052, -Math.cos(a) * 0.148);
+    pivot.rotation.y = -a; // ribbon width runs tangent to her head
+    const centre = 1 - Math.abs(i) / 6;
+    const lock = makeHairLock(
+      0.62 + centre * 0.22,
+      0.072 + centre * 0.024,
+      i * 1.37,
+      hairShades[Math.abs(i) % hairShades.length],
+    );
+    pivot.add(lock);
+    accessories.add(pivot);
+    hairLocks.push({ pivot, phase: i * 1.37, side: Math.sign(i) });
+  }
+
   // 3. Warm deep-brown lower face + berry lipstick + gold hoop earrings
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), skinMat);
   face.position.set(0, 0.025, 0.088);
@@ -372,6 +432,8 @@ export function styleRider(model) {
   let flutter = 0;
   let swayX = 0;
   let swayZ = 0;
+  let hairSwayX = 0;
+  let hairSwayZ = 0;
 
   return {
     update(dt, { speed = 0, lean = 0, airborne = false, crashing = false } = {}) {
@@ -386,6 +448,17 @@ export function styleRider(model) {
       scarfPivot.rotation.x = swayX;
       scarfPivot.rotation.z = swayZ;
       scarfTail2.rotation.x = Math.sin(flutter * 1.1 + 1.2) * 0.14;
+      // Hair streams behind her, lagging the scarf a little so it flows
+      // rather than snapping: more lift with speed and air, swing with lean.
+      const hairTargetX = crashing ? -0.12 : -(0.1 + rush * 0.42 + (airborne ? 0.2 : 0));
+      const hairTargetZ = crashing ? 0 : -lean * 0.3;
+      const hairEase = 1 - Math.exp(-5.5 * dt);
+      hairSwayX += (hairTargetX - hairSwayX) * hairEase;
+      hairSwayZ += (hairTargetZ - hairSwayZ) * hairEase;
+      for (const { pivot, phase, side } of hairLocks) {
+        pivot.rotation.x = hairSwayX + Math.sin(flutter * 0.9 + phase) * (0.035 + rush * 0.05);
+        pivot.rotation.z = hairSwayZ + side * 0.04 + Math.cos(flutter * 0.75 + phase) * 0.045;
+      }
       if (pursePivot) {
         pursePivot.rotation.z = Math.sin(flutter * 0.65) * 0.12 - lean * 0.25;
       }

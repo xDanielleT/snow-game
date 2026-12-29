@@ -30,6 +30,8 @@ const callout = document.getElementById('callout');
 const jumpButton = document.getElementById('jump');
 const pauseButton = document.getElementById('pause');
 const soundButton = document.getElementById('sound');
+const rotateTip = document.getElementById('rotate-tip');
+const rotateTipClose = document.getElementById('rotate-tip-close');
 
 const hud = document.getElementById('hud');
 const crystalsEl = document.getElementById('crystals');
@@ -714,8 +716,8 @@ function updateFlakes(dt) {
 
 // ---------- Game state ----------
 const GRAVITY = 14;
-const FLIP_SPEED = 7.4;
-const SPIN_SPEED = 8;
+const FLIP_SPEED = 8.6;
+const SPIN_SPEED = 8.8;
 
 let ready = false;
 let playing = false;
@@ -830,6 +832,7 @@ function showPanel(heading, text, button, points = null, mode = 'start', medal =
   jumpButton.hidden = true;
   pauseButton.hidden = true;
   panelShownAt = performance.now();
+  updateRotateTip();
   startButton.focus();
 }
 
@@ -848,6 +851,7 @@ function hidePanel() {
 // stacking behind it: one piece of text at a time.
 let toastTimer;
 let pendingToast = null;
+let pendingCallout = null;
 function tell(text) {
   if (!subtitle.hidden) { pendingToast = text; return; }
   toast.textContent = text;
@@ -862,7 +866,7 @@ function showSubtitle(text, ms = 3200) {
   // Her line owns the screen: clear any toast/callout behind it
   toast.hidden = true;
   clearTimeout(toastTimer);
-  callout.classList.remove('show');
+  callout.classList.remove('show', 'hold');
   subtitle.replaceChildren();
   const who = document.createElement('b');
   who.textContent = 'Bertie: ';
@@ -876,7 +880,10 @@ function showSubtitle(text, ms = 3200) {
 function hideSubtitle() {
   clearTimeout(subtitleTimer);
   subtitle.hidden = true;
-  if (pendingToast) { const text = pendingToast; pendingToast = null; tell(text); }
+  if (pendingCallout) {
+    const text = pendingCallout; pendingCallout = null; announce(text);
+    if (pendingToast) { const toastText = pendingToast; pendingToast = null; setTimeout(() => tell(toastText), 1400); }
+  } else if (pendingToast) { const text = pendingToast; pendingToast = null; tell(text); }
 }
 
 // Bertie says a recorded line out loud, subtitled for exactly as long as
@@ -1145,9 +1152,7 @@ function makeBoardPaintable(material) {
 }
 
 // "Backflip +400" shows as the name with the points underneath
-function announce(text) {
-  // While her subtitle is up, only a bare points pop may share the screen
-  if (!subtitle.hidden && !/^\+\d+$/.test(text)) return;
+function setCallout(text) {
   const [name, points] = text.startsWith('+') ? ['', text] : text.split(/ (?=\+\d+$)/);
   const label = document.createElement('span');
   label.textContent = name;
@@ -1157,13 +1162,47 @@ function announce(text) {
     extra.textContent = points;
     callout.append(' ', extra);
   }
-  callout.classList.remove('show');
+}
+function announce(text, { queue = false } = {}) {
+  // One text layer at a time: while her subtitle is up, a scored trick
+  // name waits its turn instead of stacking behind her line or vanishing
+  if (!subtitle.hidden && !/^\+\d+$/.test(text)) {
+    if (queue) pendingCallout = text;
+    return;
+  }
+  setCallout(text);
+  callout.classList.remove('show', 'hold');
   void callout.offsetWidth; // restarts the animation
   callout.classList.add('show');
+}
+// Ground tricks tick their points up live while held, so a coffin slide
+// on the flat street visibly pays before she even lets go
+function announceLive(text) {
+  if (!subtitle.hidden) return;
+  setCallout(text);
+  callout.classList.remove('show');
+  callout.classList.add('hold');
 }
 
 // ---------- Tips for the first runs ----------
 const touch = window.matchMedia('(pointer: coarse)').matches;
+// Landscape is the full street view, but portrait still plays: a small
+// dismissible nudge on portrait phones, remembered for the session,
+// never blocking Start or the run.
+const portraitPhone = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+let rotateTipDismissed = false;
+try { rotateTipDismissed = sessionStorage.getItem('rotate-tip-dismissed') === '1'; } catch { /* private mode */ }
+function updateRotateTip() {
+  rotateTip.hidden = rotateTipDismissed || playing || !portraitPhone.matches;
+}
+rotateTipClose.addEventListener('click', () => {
+  rotateTipDismissed = true;
+  try { sessionStorage.setItem('rotate-tip-dismissed', '1'); } catch { /* private mode */ }
+  rotateTip.hidden = true;
+});
+portraitPhone.addEventListener?.('change', updateRotateTip);
+window.addEventListener('resize', updateRotateTip);
+updateRotateTip();
 const TIPS = [
   [[4, touch ? 'Hold the left or right side to steer' : 'Steer with the left and right arrows'], [34, touch ? 'Tap Jump to jump' : 'Press Space to jump']],
   [[4, touch ? 'In the air, hold Flip, then let go to land' : 'In the air, hold the up arrow to flip. Let go to land'], [90, 'Steer into a blue rail to slide it']],
@@ -1268,6 +1307,7 @@ function start() {
   riderHeight = groundHeight(0, 0) + 2.1;
   rider.visible = false; // still inside the house
   playing = true;
+  rotateTip.hidden = true;
   hidePanel();
   showScore();
   // Her opening line, spoken and subtitled. This runs inside the Start /
@@ -1444,7 +1484,7 @@ function launch(fromRamp, boosted) {
   endGroundTrick();
   slideLock = readSlide() !== null; // a key held for a slide must be let go before it can flip the rider
   air = {
-    velocity: (fromRamp ? ramp + (boosted ? 1.8 : 0) : 6.8) + pop + (boardInUse().pop ?? 0) + (coffin && !fromRamp ? 0.6 : 0),
+    velocity: (fromRamp ? ramp + (boosted ? 1.8 : 0) : 7.6) + pop + (boardInUse().pop ?? 0) + (coffin && !fromRamp ? 0.6 : 0),
     spin: 0, flip: 0, grab: 0, time: 0, big: fromRamp, coffin, kick: coffin,
   };
   jumpWish = 0;
@@ -1458,7 +1498,14 @@ function startGroundTrick(kind, dt) {
     endGroundTrick();
     if (kind) groundTrick = { kind, time: 0 };
   }
-  if (groundTrick) groundTrick.time += dt;
+  if (groundTrick) {
+    groundTrick.time += dt;
+    const points = scoreGroundTrick(groundTrick.kind, groundTrick.time);
+    if (points && points !== groundTrick.shown) {
+      groundTrick.shown = points;
+      announceLive(`${GROUND_TRICKS[groundTrick.kind]} +${points}`);
+    }
+  }
 }
 
 function endGroundTrick() {
@@ -1468,7 +1515,7 @@ function endGroundTrick() {
     const total = addPoints(points);
     addHype(points / 10);
     landed.push(GROUND_TRICKS[groundTrick.kind]);
-    announce(`${GROUND_TRICKS[groundTrick.kind]} +${total}`);
+    announce(`${GROUND_TRICKS[groundTrick.kind]} +${total}`, { queue: true });
     count(groundTrick.kind === 'coffin' ? 'coffins' : 'presses');
   }
   groundTrick = null;
@@ -1510,8 +1557,8 @@ function endGrind(jumped, steer) {
   count('rails');
   if (trick.name === 'Boardslide') count('boardslides');
   sound.play.trick(combo);
-  const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
-  announce(trickLine.spoken ? `+${points}` : `${say('trick')} +${points}`);
+  bertieSays('trick', { flavor: true, priority: 1 });
+  announce(`${trick.name} +${points}`, { queue: true });
 }
 
 // Scores a trick with the combo it belongs to, and rewards bonus race time!
@@ -1561,9 +1608,9 @@ function updateAir(dt, steer) {
   air.velocity -= GRAVITY * dt;
   riderHeight += air.velocity * dt;
   if (steer) air.spin -= steer * SPIN_SPEED * dt;
-  else air.spin = settle(air.spin, Math.PI, 6 * dt);
+  else air.spin = settle(air.spin, Math.PI, 7.5 * dt);
   if (flipInput) air.flip += flipInput * FLIP_SPEED * dt;
-  else air.flip = settle(air.flip, Math.PI * 2, 6 * dt);
+  else air.flip = settle(air.flip, Math.PI * 2, 7.5 * dt);
   if (grabHeld) air.grab += dt;
   animate('Idle');
   if (inHallApproach()) {
@@ -1609,11 +1656,11 @@ function land(ground) {
   if (Math.round(Math.abs(jump.spin) / Math.PI)) count('spins');
   const flips = Math.abs(Math.round(jump.flip / (Math.PI * 2)));
   if (flips) count('flips', flips);
-  if (jump.grab >= 0.25) count('methods');
-  if (jump.coffin && jump.flip > 0 && jump.grab >= 0.25) count('signature');
+  if (jump.grab >= 0.15) count('methods');
+  if (jump.coffin && jump.flip > 0 && jump.grab >= 0.15) count('signature');
   count('landings');
-  const trickLine = bertieSays('trick', { flavor: true, priority: 1 });
-  announce(trickLine.spoken ? `+${points}` : `${say('trick')} +${points}`);
+  bertieSays('trick', { flavor: true, priority: 1 });
+  announce(`${trick.name} +${points}`, { queue: true });
   emitBurst(70, GOLD, 3);
   effects.trick(rider.position.x, ground, combo);
   sound.play.trick(combo);
@@ -1895,7 +1942,7 @@ function step(dt) {
     // The street bends: if she does not steer into the curve she drifts
     // toward the outside snowbank. Forgiving — the bank nudges her back
     // and scrubs a little speed, it never crashes her.
-    const drift = -curveSlope(distance) * speed * 0.6;
+    const drift = -curveSlope(distance) * speed * 0.42;
     let nextX = x + (lean * STEER_SPEED * grip + drift) * dt;
     if (Math.abs(nextX) > BOUNDARY) {
       const side = Math.sign(nextX);
@@ -2150,7 +2197,7 @@ function poseRider(ease) {
   } else if (arrival?.stopped) {
     storyYaw = 0.55;
   }
-  rider.rotation.y = -lean * 0.45 + storyYaw + (playing ? Math.atan(curveSlope(distance)) * 0.8 : 0);
+  rider.rotation.y = -lean * 0.45 + storyYaw + (playing ? Math.atan(curveSlope(distance)) : 0);
   rider.rotation.z = -lean * 0.22;
   // Rotation order XYZ spins first, then flips head over heels down the hill
   leftoverSpin *= 1 - ease * 0.6;
@@ -2191,7 +2238,7 @@ function moveCamera(dt) {
   const chaseY = cameraHeight + 3.1 + Math.sin(shakeTime * 2.3) * power;
   const chaseZ = camera.aspect < 1 ? 7.2 : 5.4;
   cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
-  const chaseLookX = x + cameraLead + curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.55);
+  const chaseLookX = x + cameraLead + THREE.MathUtils.clamp(curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.5), -7, 7);
   const chaseLookY = cameraHeight + 1.0;
   const chaseLookZ = -6;
   const targetFov = baseFov + (calm || !playing ? 0 : (speed - 14) * 0.5 + (air?.big ? 4 : 0) + (rush > 0 ? 5 : 0) + (padBoost > 0 ? 5.5 : 0));
@@ -2359,7 +2406,7 @@ if (import.meta.env.DEV) {
       audio: sound.soundState(),
       subtitle: subtitle.hidden ? null : subtitle.textContent,
       toast: toast.hidden ? null : toast.textContent,
-      callout: callout.classList.contains('show') ? callout.textContent : null,
+      callout: callout.classList.contains('show') || callout.classList.contains('hold') ? callout.textContent : null,
       sinceStart, cameraY: camera.position.y,
       cameraAboveSnow: camera.position.y - groundHeight(rider.position.x, -distance),
       screenY: rider.getWorldPosition(new THREE.Vector3()).project(camera).y,

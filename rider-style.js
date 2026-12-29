@@ -78,9 +78,9 @@ function recolorRiderTexture(material) {
       // 4. Sensible stylish berry-plum winter coat
       if (hue >= 195 && hue <= 255 && sat > 0.35 && lum > 0.16) {
         const shade = THREE.MathUtils.clamp(lum / 0.45, 0.65, 1.25);
-        data[idx] = Math.min(255, Math.round(118 * shade));
-        data[idx + 1] = Math.min(255, Math.round(26 * shade));
-        data[idx + 2] = Math.min(255, Math.round(74 * shade));
+        data[idx] = Math.min(255, Math.round(146 * shade));
+        data[idx + 1] = Math.min(255, Math.round(32 * shade));
+        data[idx + 2] = Math.min(255, Math.round(96 * shade));
         continue;
       }
 
@@ -95,9 +95,9 @@ function recolorRiderTexture(material) {
       // 6. Charcoal snow pants
       if ((hue <= 38 || hue >= 345) && sat > 0.42 && lum > 0.25) {
         const shade = THREE.MathUtils.clamp(lum / 0.62, 0.7, 1.25);
-        data[idx] = Math.min(255, Math.round(38 * shade));
-        data[idx + 1] = Math.min(255, Math.round(31 * shade));
-        data[idx + 2] = Math.min(255, Math.round(44 * shade));
+        data[idx] = Math.min(255, Math.round(14 * shade));
+        data[idx + 1] = Math.min(255, Math.round(92 * shade));
+        data[idx + 2] = Math.min(255, Math.round(96 * shade));
         continue;
       }
     }
@@ -112,8 +112,13 @@ function recolorRiderTexture(material) {
   ctx.fillStyle = '#f5ede2';
   ctx.fillRect(w * 0.06, h * 0.512, w * 0.19, h * 0.01);
   ctx.fillRect(w * 0.27, h * 0.532, w * 0.19, h * 0.01);
+  ctx.fillStyle = '#0e7c86';
+  ctx.fillRect(w * 0.06, h * 0.528, w * 0.19, h * 0.02);
+  ctx.fillRect(w * 0.27, h * 0.548, w * 0.19, h * 0.02);
   ctx.fillStyle = '#e6a825';
   ctx.fillRect(w * 0.78, h * 0.655, w * 0.16, h * 0.014);
+  ctx.fillStyle = '#7a1e52';
+  ctx.fillRect(w * 0.78, h * 0.675, w * 0.16, h * 0.03);
   ctx.restore();
 
   const styled = new THREE.CanvasTexture(canvas);
@@ -155,10 +160,10 @@ function makeDoorTexture() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   // Rich warm painted/stained solid-oak front door base
-  ctx.fillStyle = '#8b4a26';
+  ctx.fillStyle = '#6d1a46';
   ctx.fillRect(0, 0, 256, 512);
   // Subtle wood grain lines
-  ctx.strokeStyle = 'rgba(54, 24, 10, 0.25)';
+  ctx.strokeStyle = 'rgba(40, 8, 28, 0.35)';
   ctx.lineWidth = 2;
   for (let x = 6; x < 256; x += 9) {
     ctx.beginPath();
@@ -168,12 +173,12 @@ function makeDoorTexture() {
   }
   // Classic 4-panel raised front-door molding
   const drawPanel = (x, y, w, h) => {
-    ctx.fillStyle = '#6f371a';
+    ctx.fillStyle = '#571233';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#b66c3e';
+    ctx.strokeStyle = '#c98a2d';
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
-    ctx.fillStyle = '#824321';
+    ctx.fillStyle = '#7d2154';
     ctx.fillRect(x + 12, y + 12, w - 24, h - 24);
   };
   drawPanel(28, 36, 88, 176);
@@ -192,9 +197,37 @@ function makeDoorTexture() {
   ctx.textBaseline = 'middle';
   ctx.fillText('42', 128, 247);
   // Outer door frame trim
-  ctx.strokeStyle = '#4e240f';
+  ctx.strokeStyle = '#0e7c86';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, 246, 502);
+
+  // Painted bingo-ball motif between the panels, gold edge stripes
+  ctx.fillStyle = '#f2b830';
+  ctx.fillRect(0, 0, 14, 512);
+  ctx.fillRect(242, 0, 14, 512);
+  ctx.fillStyle = '#0e7c86';
+  ctx.fillRect(14, 0, 7, 512);
+  ctx.fillRect(235, 0, 7, 512);
+  ctx.beginPath();
+  ctx.arc(128, 140, 52, 0, Math.PI * 2);
+  ctx.fillStyle = '#f8efe4';
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#c22f3d';
+  ctx.stroke();
+  ctx.fillStyle = '#6d1a46';
+  ctx.font = '800 58px Georgia, serif';
+  ctx.fillText('B', 128, 143);
+  ctx.beginPath();
+  ctx.arc(128, 382, 40, 0, Math.PI * 2);
+  ctx.fillStyle = '#0e7c86';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#f2b830';
+  ctx.stroke();
+  ctx.fillStyle = '#f8efe4';
+  ctx.font = '800 34px Georgia, serif';
+  ctx.fillText('42', 128, 384);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -206,12 +239,16 @@ export function styleRider(model) {
   let chestBone = null;
   let leftForearm = null;
   let boardBone = null;
+  const handBones = [];
+  const footBones = [];
   model.traverse((node) => {
     if (node.isBone) {
       if (/^spine\.?006(_\d+)?$/i.test(node.name)) headBone = node;
       if (/^spine\.?003(_\d+)?$/i.test(node.name)) chestBone = node;
       if (/^forearm\.?L(_\d+)?$/i.test(node.name)) leftForearm = node;
       if (/^Snowboard(_\d+)?$/i.test(node.name)) boardBone = node;
+      if (/^hand\.[LR](_\d+)?$/i.test(node.name)) handBones.push(node);
+      if (/^foot\.[LR](_\d+)?$/i.test(node.name)) footBones.push(node);
     }
     if (node.isMesh && node.name === 'Object_9') {
       // Hide the old pink plastic snowboard. Grandma Bertie rides her ripped-off Front Door!
@@ -256,11 +293,39 @@ export function styleRider(model) {
       doorGroup.add(hinge);
     }
 
-    // Two dark boot-binding straps bolted across the door
+    // Gold edge rails so the door-board pops against snow
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.085, 0.045), brassMat);
+      rail.position.set(0, 0.045, side * 0.285);
+      doorGroup.add(rail);
+    }
+    // Her front-door wreath, still riding along near the nose
+    const wreath = new THREE.Mesh(
+      new THREE.TorusGeometry(0.13, 0.038, 8, 20),
+      new THREE.MeshStandardMaterial({ color: '#1e6b3a', roughness: 0.85 }),
+    );
+    wreath.rotation.x = Math.PI / 2;
+    wreath.position.set(0.58, 0.1, 0);
+    wreath.castShadow = true;
+    doorGroup.add(wreath);
+    const berryMat = new THREE.MeshStandardMaterial({ color: '#c22f3d', roughness: 0.4 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), berryMat);
+      berry.position.set(0.58 + Math.cos(a) * 0.13, 0.135, Math.sin(a) * 0.13);
+      doorGroup.add(berry);
+    }
+    // Two boot bindings bolted across the door: base plate, highback, strap
     for (const bx of [-0.26, 0.28]) {
-      const binding = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.34), darkStrap);
-      binding.position.set(bx, 0.09, 0);
-      doorGroup.add(binding);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.38), darkStrap);
+      base.position.set(bx, 0.095, 0);
+      const highback = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.17, 0.035), darkStrap);
+      highback.position.set(bx, 0.17, -0.18);
+      highback.rotation.x = -0.22;
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 8, 14, Math.PI), brassMat);
+      strap.position.set(bx, 0.12, 0.02);
+      strap.rotation.y = Math.PI / 2;
+      doorGroup.add(base, highback, strap);
     }
 
     boardBone.add(doorGroup);
@@ -279,11 +344,38 @@ export function styleRider(model) {
   headBone.add(accessories);
 
   // 1. Cozy cream knit beanie pom-pom
-  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), beanieMat);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10),
+    new THREE.MeshStandardMaterial({ color: '#f2b830', roughness: 0.9 }));
   pom.position.set(0, 0.315, -0.045);
   pom.scale.set(1.05, 0.92, 1.05);
   pom.castShadow = true;
   accessories.add(pom);
+
+  // Plum beanie cuff with gold stripe, goggles pushed up on the beanie:
+  // teal strap around the hat, reflective gold-teal lens resting above her brow
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.034, 10, 24),
+    new THREE.MeshStandardMaterial({ color: '#6d1a46', roughness: 0.85 }));
+  cuff.position.set(0, 0.105, -0.01);
+  cuff.rotation.x = Math.PI / 2 - 0.12;
+  cuff.castShadow = true;
+  accessories.add(cuff);
+  const goggleStrap = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.02, 8, 24),
+    new THREE.MeshStandardMaterial({ color: '#0e7c86', roughness: 0.7 }));
+  goggleStrap.position.set(0, 0.185, -0.015);
+  goggleStrap.rotation.x = Math.PI / 2 - 0.3;
+  accessories.add(goggleStrap);
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 12),
+    new THREE.MeshStandardMaterial({ color: '#19b8c4', roughness: 0.12, metalness: 0.85, emissive: '#7a4a08', emissiveIntensity: 0.35 }));
+  lens.scale.set(1.45, 0.62, 0.55);
+  lens.position.set(0, 0.215, 0.105);
+  lens.rotation.x = -0.42;
+  lens.castShadow = true;
+  const lensFrame = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.016, 8, 24),
+    new THREE.MeshStandardMaterial({ color: '#241a28', roughness: 0.5 }));
+  lensFrame.scale.set(1.45, 0.62, 1);
+  lensFrame.position.copy(lens.position);
+  lensFrame.rotation.x = -0.42;
+  accessories.add(lens, lensFrame);
 
   // 2. Sculpted silver-grey braided bun tucked neatly at the back of her beanie + silver side twists
   const bun = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 12), silverHairMat);
@@ -312,7 +404,7 @@ export function styleRider(model) {
     vertexColors: true, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide,
   });
   const hairLocks = [];
-  const hairShades = ['#c9d1db', '#98a2ae', '#68727f', '#b4bcc7', '#7d8794'];
+  const hairShades = ['#e2e8f0', '#aeb8c4', '#7d8794', '#cbd5e1', '#94a3b8'];
   function makeHairLock(length, width, phase, shade) {
     const segments = 7;
     const positions = [];
@@ -353,8 +445,8 @@ export function styleRider(model) {
     pivot.rotation.y = -a; // ribbon width runs tangent to her head
     const centre = 1 - Math.abs(i) / 6;
     const lock = makeHairLock(
-      0.62 + centre * 0.22,
-      0.072 + centre * 0.024,
+      0.7 + centre * 0.26,
+      0.09 + centre * 0.03,
       i * 1.37,
       hairShades[Math.abs(i) % hairShades.length],
     );
@@ -373,6 +465,27 @@ export function styleRider(model) {
   lips.position.set(0, -0.012, 0.184);
   lips.scale.set(1.38, 0.50, 0.52);
   accessories.add(lips);
+
+  const cheekMat = new THREE.MeshStandardMaterial({ color: '#a04a3a', roughness: 0.6 });
+  for (const side of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), cheekMat);
+    cheek.position.set(side * 0.072, -0.005, 0.15);
+    cheek.scale.set(1, 0.75, 0.55);
+    accessories.add(cheek);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.005, 8, 18), goldMat);
+    rim.position.set(side * 0.052, 0.062, 0.178);
+    accessories.add(rim);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.009, 0.01), silverHairMat);
+    brow.position.set(side * 0.052, 0.115, 0.172);
+    brow.rotation.z = side * -0.14;
+    accessories.add(brow);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.006, 0.008), goldMat);
+  bridge.position.set(0, 0.066, 0.18);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 8, 16, Math.PI * 0.85), lipMat);
+  smile.position.set(0, -0.018, 0.182);
+  smile.rotation.z = Math.PI * 1.07;
+  accessories.add(bridge, smile);
 
   for (const side of [-1, 1]) {
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0045, 8, 16), goldMat);
@@ -414,12 +527,18 @@ export function styleRider(model) {
     const purseMat = new THREE.MeshStandardMaterial({ color: '#2a1829', roughness: 0.5, metalness: 0.12 });
     const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 16), goldMat);
     strap.position.set(0, -0.04, 0);
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.16, 0.085), purseMat);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.185, 0.095), purseMat);
     bag.position.set(0, -0.15, 0);
     bag.castShadow = true;
     const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.095), goldMat);
     clasp.position.set(0, -0.085, 0);
-    pursePivot.add(strap, bag, clasp);
+    const charm = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#f8efe4', roughness: 0.35 }));
+    charm.position.set(0.09, -0.13, 0.055);
+    const charmStripe = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 8, 16),
+      new THREE.MeshStandardMaterial({ color: '#c22f3d', roughness: 0.4 }));
+    charmStripe.position.copy(charm.position);
+    pursePivot.add(strap, bag, clasp, charm, charmStripe);
     if (leftForearm) {
       pursePivot.position.set(0, 0.14, 0.02);
       leftForearm.add(pursePivot);
@@ -427,6 +546,27 @@ export function styleRider(model) {
       pursePivot.position.set(0.24, -0.08, 0.05);
       chestBone.add(pursePivot);
     }
+  }
+
+  // Teal mittens with gold cuffs, plum boots with gold soles
+  const mittenMat = new THREE.MeshStandardMaterial({ color: '#0e7c86', roughness: 0.85 });
+  for (const hand of handBones) {
+    const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), mittenMat);
+    mitten.scale.set(0.9, 1.2, 0.9);
+    mitten.castShadow = true;
+    const mCuff = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.016, 8, 14), goldMat);
+    mCuff.rotation.x = Math.PI / 2;
+    mCuff.position.y = 0.055;
+    hand.add(mitten, mCuff);
+  }
+  const bootMat = new THREE.MeshStandardMaterial({ color: '#3d1030', roughness: 0.55 });
+  for (const foot of footBones) {
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.26), bootMat);
+    boot.position.set(0, 0.01, 0.05);
+    boot.castShadow = true;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.28), goldMat);
+    sole.position.set(0, -0.045, 0.05);
+    foot.add(boot, sole);
   }
 
   let flutter = 0;

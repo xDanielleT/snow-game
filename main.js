@@ -516,10 +516,10 @@ function makeRider(gltf) {
   animate('Idle');
   mixer.update(0);
 
-  // Scale to 1.7 units tall, then turn the board to point downhill
+  // Scale to 1.84 units tall: bigger silhouette, readable on a phone, then turn the board to point downhill
   model.updateMatrixWorld(true);
   const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
-  model.scale.multiplyScalar(1.7 / size.y);
+  model.scale.multiplyScalar(1.84 / size.y);
   model.rotation.y = Math.PI;
   model.position.y = -BODY_CENTER;
   body.add(model);
@@ -2248,7 +2248,7 @@ function moveCamera(dt) {
   flakes.position.x = x;
   const chaseX = x + Math.sin(shakeTime * 1.7) * power;
   const chaseY = cameraHeight + 3.1 + Math.sin(shakeTime * 2.3) * power;
-  const chaseZ = camera.aspect < 1 ? 7.2 : 5.4;
+  const chaseZ = camera.aspect < 1 ? 7.2 : 5.05;
   cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
   const chaseLookX = x + cameraLead + THREE.MathUtils.clamp(curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.5), -7, 7);
   const chaseLookY = cameraHeight + 1.0;

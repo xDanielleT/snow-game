@@ -14,7 +14,7 @@ import { createFinishGate, createCheckpoints } from './finish-gate.js';
 import { addSnowyHills, createCourseScenery } from './course-scenery.js';
 import { createBoostPads } from './boost-pads.js';
 import { BINGO_LETTERS, ENDINGS, randomBingoCall, say } from './bertie-lines.js';
-import { curveShift, curveSlope } from './route.js';
+import { curveShift, curveSlope, curveHeading } from './route.js';
 
 const scoreEl = document.getElementById('score');
 const panel = document.getElementById('panel');
@@ -290,7 +290,7 @@ function makeMountains([map, normalMap, roughnessMap]) {
 }
 
 // ---------- Ramps ----------
-const RAMP = { length: 6, width: 3.6, height: 1.5, before: 14, after: 70 };
+const RAMP = { length: 7, width: 5.4, height: 1.5, before: 14, after: 70 };
 const ramps = [];
 const rampProfile = (u) => RAMP.height * u ** 1.6;
 
@@ -346,7 +346,7 @@ function placeRamp(ramp, along) {
   ramp.along = along;
   // Near enough to the rider to be reachable, wherever they are on the run
   for (let tries = 0; tries < 30; tries++) {
-    ramp.x = THREE.MathUtils.clamp(rider.position.x + (random() * 2 - 1) * 7, -8.5, 8.5);
+    ramp.x = THREE.MathUtils.clamp(rider.position.x + (random() * 2 - 1) * 5, -7.5, 7.5);
     if (!rails.list.some((rail) => lanesClash(ramp, rail))) break;
   }
   const { position } = ramp.mesh.geometry.attributes;
@@ -386,6 +386,7 @@ function moveRamps() {
     }
     const z = ramp.along + distance;
     ramp.mesh.position.set(ramp.x + curveShift(-ramp.along, distance), 0, z);
+    ramp.mesh.rotation.y = curveHeading(-ramp.along);
     ramp.mesh.visible = z > -160;
     // Flags sit at the lip. Hide them once passed, before they fill the camera.
     for (const flag of ramp.flags) flag.visible = z - RAMP.length < 1.5;
@@ -1942,8 +1943,19 @@ function step(dt) {
     // The street bends: if she does not steer into the curve she drifts
     // toward the outside snowbank. Forgiving — the bank nudges her back
     // and scrubs a little speed, it never crashes her.
-    const drift = -curveSlope(distance) * speed * 0.42;
+    const onRamp = rampProgress(x, -distance) !== null;
+    const drift = -curveSlope(distance) * speed * 0.42 * (onRamp ? 0.2 : 1);
     let nextX = x + (lean * STEER_SPEED * grip + drift) * dt;
+    // Lip funnel: lined up roughly with a ramp ahead, her board tracks the lip
+    // instead of sliding past it while the street turns under her.
+    if (!air && !grind) {
+      for (const ramp of ramps) {
+        const ahead = -ramp.along - distance;
+        if (ahead > 0 && ahead < 20 && Math.abs(nextX - ramp.x) < RAMP.width / 2 + 1.6) {
+          nextX = THREE.MathUtils.lerp(nextX, ramp.x, 1 - Math.exp(-2.4 * dt));
+        }
+      }
+    }
     if (Math.abs(nextX) > BOUNDARY) {
       const side = Math.sign(nextX);
       nextX = side * BOUNDARY;
@@ -1975,7 +1987,7 @@ function step(dt) {
       updateAir(dt, steerLock ? 0 : steer);
     } else {
       const now = rampProgress(rider.position.x, -distance);
-      const leftLip = before !== null && before > 0.5 && now === null;
+      const leftLip = before !== null && before > 0.3 && now === null;
       if (leftLip) launch(true, rampBoost);
       else if (jumpWish && now === null) launch(false);
       if (jumpWish && now !== null) rampBoost = true; // jumping on a ramp adds height at the lip
@@ -1985,7 +1997,7 @@ function step(dt) {
       if (rail) startGrind(rail);
       else if (!air) startGroundTrick(slideLock ? null : readSlide(), dt);
       animate(steer < 0 ? 'Turn_Left' : steer > 0 ? 'Turn_Right' : 'Idle');
-      sprayDebt += dt * (steer ? 700 : 160);
+      sprayDebt += dt * (steer ? 420 + 900 * lean * lean : 160);
       emitSpray(Math.floor(sprayDebt), steer);
       sprayDebt %= 1;
       cloudDebt += dt * (groundTrick?.kind === 'coffin' ? 30 : Math.abs(lean) * 34);
@@ -2108,7 +2120,7 @@ function step(dt) {
 
   // In the air the arrows spin the rider, so steering eases off
   grindTurn = THREE.MathUtils.lerp(grindTurn, grind ? -steer * Math.PI / 2 : 0, 1 - Math.exp(-14 * dt));
-  lean = THREE.MathUtils.lerp(lean, air || grind ? 0 : steer, air ? ease * 0.15 : ease);
+  lean = THREE.MathUtils.lerp(lean, air || grind ? 0 : steer, 1 - Math.exp(-(air ? 1.4 : Math.abs(steer) > Math.abs(lean) ? 5.2 : 4.0) * dt));
   squash = Math.max(0, squash - dt * 4);
   poseRider(ease);
   updateTrail();
@@ -2169,8 +2181,8 @@ function choosePose(steer) {
   if (groundTrick) return [POSES[groundTrick.kind], groundTrick.kind === 'coffin' ? 9 : 8];
   if (sinceLanding < 0.4) return [moveAt('land', 0.4 + sinceLanding * 1.2, { twist: 15 }, 0.8), 18];
   if (cheering && sinceLanding < 1.5 && Math.abs(steer) < 0.5) return [moveAt('cheer', sinceLanding + 0.5, { hipU: 14 }, 1), 14];
-  const depth = THREE.MathUtils.smoothstep(carveTime, 0.1, 0.7);
-  if (depth > 0) return [mixPoses(POSES.ride, lean < 0 ? POSES.toeCarve : POSES.heelCarve, depth), 8];
+  const depth = THREE.MathUtils.smoothstep(Math.abs(lean), 0.15, 0.95);
+  if (depth > 0.02) return [mixPoses(POSES.ride, lean < 0 ? POSES.toeCarve : POSES.heelCarve, depth), 7];
   return [null, 6];
 }
 
@@ -2197,8 +2209,8 @@ function poseRider(ease) {
   } else if (arrival?.stopped) {
     storyYaw = 0.55;
   }
-  rider.rotation.y = -lean * 0.45 + storyYaw + (playing ? Math.atan(curveSlope(distance)) : 0);
-  rider.rotation.z = -lean * 0.22;
+  rider.rotation.y = -lean * 0.55 + storyYaw + (playing ? Math.atan(curveSlope(distance)) : 0);
+  rider.rotation.z = -lean * 0.36;
   // Rotation order XYZ spins first, then flips head over heels down the hill
   leftoverSpin *= 1 - ease * 0.6;
   leftoverFlip *= 1 - ease;

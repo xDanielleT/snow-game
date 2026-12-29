@@ -53,9 +53,9 @@ export const POSES = {
   },
   // Method grab: board pulled up behind, back arched, free arm thrown high
   method: {
-    hipU: 15, hipT: 1, lean: 0, side: 28, twist: 20, curl: -30, headTurn: 60, headTilt: -8,
-    boardN: 1, boardU: 10, boardT: -6.5, boardPitch: 12, boardRoll: -68, boardYaw: 16,
-    leftN: -0.6, leftU: 0.75, leftT: -0.1, grab: 1,
+    hipU: 15, hipT: 1, lean: -6, side: 36, twist: 26, curl: -38, headTurn: 64, headTilt: -12,
+    boardN: 1.5, boardU: 11, boardT: -7.5, boardPitch: 16, boardRoll: -80, boardYaw: 22,
+    leftN: -0.7, leftU: 0.85, leftT: -0.2, grab: 1,
   },
   // Weight over the front foot with the tail in the air
   press: {
@@ -70,17 +70,19 @@ export const POSES = {
   },
   // Deep carves with a hand on the snow, one for each edge
   toeCarve: {
-    hipU: 11.5, hipT: 1.5, lean: 52, side: 4, twist: 20, curl: 20, headTurn: 55, headTilt: -20,
-    rightN: 0.65, rightU: 0.1, rightT: 0.35, leftN: -0.25, leftU: -0.7, leftT: 0.65,
+    hipU: 10.5, hipT: 2.5, lean: 58, side: 8, twist: 8, curl: 24, headTurn: 78, headTilt: -24,
+    boardRoll: 26,
+    rightN: 0.85, rightU: 0.35, rightT: 0.15, leftN: -0.35, leftU: -0.85, leftT: 0.8,
   },
   heelCarve: {
-    hipU: 9.5, hipT: -8, lean: 22, side: 0, twist: 30, curl: 20,
-    rightN: 0.55, rightU: 0.1, rightT: 0.65, leftN: -0.45, leftU: -0.6, leftT: -0.65,
+    hipU: 8.5, hipT: -9, lean: 14, side: -6, twist: 42, curl: 24, headTurn: 40, headTilt: 14,
+    boardRoll: -26,
+    rightN: 0.35, rightU: -0.75, rightT: 0.85, leftN: -0.85, leftU: 0.4, leftT: -0.35,
   },
   // Knees up and compact, for spins and flips
   tuck: {
-    hipU: 12.5, hipT: -3, lean: 42, twist: 12, curl: 30, boardU: 3.5,
-    rightN: 0.4, rightU: -0.6, rightT: 0.5, leftN: -0.45, leftU: -0.55, leftT: 0.5,
+    hipU: 11.5, hipT: -3, lean: 46, twist: 16, curl: 36, boardU: 4,
+    rightN: 0.25, rightU: -0.75, rightT: 0.3, leftN: -0.3, leftU: -0.7, leftT: 0.3,
   },
   // Realistic snowboarder wipeout: seated back on the snow, board kicked up in front,
   // hands bracing naturally at her sides with relaxed elbows (zero stretchy ligaments)

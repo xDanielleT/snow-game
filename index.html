@@ -82,7 +82,11 @@
     .count { display: flex; align-items: center; gap: 5px; color: #fff; }
     #crystals { display: inline-block; min-width: 1ch; }
     .gem { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0%, #38bdf8 55%, #0284c7 100%); border: 1px solid rgba(255,255,255,0.6); }
-    #bingo-row { display: flex; gap: 4px; margin-top: 5px; }
+    #bingo-row { position: relative; display: flex; gap: 4px; margin-top: 5px; align-items: center; }
+    #bingo-count { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; padding-left: 2px; }
+    #bingo-pop { position: absolute; left: 50%; top: 0; transform: translate(-50%, -100%); font-size: 17px; font-weight: 800; color: var(--gold); text-shadow: 0 2px 6px rgba(0,0,0,0.65); opacity: 0; pointer-events: none; white-space: nowrap; }
+    #bib { position: relative; }
+    #bingo-hint { margin-top: 6px; font-size: 13px; font-weight: 700; color: #ffe7a8; }
     .b-cell {
       flex: 1; text-align: center; font-size: 11px; line-height: 18px; border-radius: 4px;
       background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.45);
@@ -442,8 +446,8 @@
         <span id="hype-label">Second Wind</span>
       </div>
       <div id="hype-bar"><div id="hype-fill"></div></div>
-      <div id="bingo-row" aria-label="B-I-N-G-O row progress">
-        <span class="b-cell">B</span><span class="b-cell">I</span><span class="b-cell">N</span><span class="b-cell">G</span><span class="b-cell">O</span>
+      <div id="bingo-row" aria-label="B-I-N-G-O row progress"><span id="bingo-pop" aria-hidden="true"></span>
+        <span class="b-cell">B</span><span class="b-cell">I</span><span class="b-cell">N</span><span class="b-cell">G</span><span class="b-cell">O</span><span id="bingo-count">0 of 5</span>
       </div>
       <div class="course-row">
         <span id="to-finish">Shortcut: 400 m</span>
@@ -483,7 +487,7 @@
         <p id="message">Snowed in, door frozen shut, so Grandma Bertie bursts clean through it and rides it down the high slope, weaving through the city to the Bingo Hall. "Doris is not taking my seat."</p>
       </div>
       <div class="card-body">
-        <p id="controls-hint">Steer &#8592; &#8594; &middot; Jump Space &middot; Touch: hold a side to steer</p>
+        <p id="controls-hint">Steer &#8592; &#8594; &middot; Jump Space &middot; Collect bingo balls to light B I N G O: 5 balls = +250 points and +2 seconds</p>
         <div class="actions">
           <button id="start" type="button" disabled>Loading</button>
           <button id="restart" class="second" type="button" hidden>Restart</button>

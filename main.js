@@ -39,6 +39,9 @@ const shieldEl = document.getElementById('shield');
 const turboEl = document.getElementById('turbo');
 const timePopEl = document.getElementById('time-pop');
 const bingoCells = Array.from(document.querySelectorAll('#bingo-row .b-cell'));
+const bingoCountEl = document.getElementById('bingo-count');
+const bingoRowEl = document.getElementById('bingo-row');
+const bingoPopEl = document.getElementById('bingo-pop');
 const hypeFill = document.getElementById('hype-fill');
 const hypeLabel = document.getElementById('hype-label');
 const clockEl = document.getElementById('clock');
@@ -855,6 +858,11 @@ let pendingToast = null;
 let pendingCallout = null;
 function tell(text) {
   if (!subtitle.hidden) { pendingToast = text; return; }
+  if (callout.classList.contains('show')) {
+    pendingToast = text;
+    setTimeout(() => { if (pendingToast === text && subtitle.hidden) { pendingToast = null; tell(text); } }, 1400);
+    return;
+  }
   toast.textContent = text;
   toast.hidden = false;
   clearTimeout(toastTimer);
@@ -989,17 +997,49 @@ function collect(kind) {
   }
   if (nextLetterIdx >= 0) {
     bingoMask |= (1 << nextLetterIdx);
-    const call = randomBingoCall(BINGO_LETTERS[nextLetterIdx]);
+    const letter = BINGO_LETTERS[nextLetterIdx];
+    const lit = nextLetterIdx + 1;
+    const call = randomBingoCall(letter);
+    // Refresh the row right away and pop the letter over it, so the
+    // feedback lands even while a subtitle or callout owns the screen
+    bingoCells.forEach((cell, i) => cell.classList.toggle('hit', (bingoMask & (1 << i)) !== 0));
+    if (bingoCountEl) bingoCountEl.textContent = `${lit} of 5`;
+    if (bingoPopEl && !calm) {
+      bingoPopEl.textContent = bingoMask === 0b11111 ? 'BINGO ROW!' : `${letter}! ${lit} of 5`;
+      bingoPopEl.animate(
+        [{ opacity: 0, transform: 'translate(-50%, -60%) scale(0.7)' },
+         { opacity: 1, transform: 'translate(-50%, -110%) scale(1.15)', offset: 0.25 },
+         { opacity: 1, transform: 'translate(-50%, -125%) scale(1)', offset: 0.7 },
+         { opacity: 0, transform: 'translate(-50%, -150%) scale(1)' }],
+        { duration: 1300, easing: 'ease-out' },
+      );
+    }
+    // Pulse the letter she just lit so her eye catches where it landed
+    if (!calm) {
+      bingoCells[nextLetterIdx]?.animate(
+        [{ transform: 'scale(1.55)' }, { transform: 'scale(1.06)' }],
+        { duration: 420, easing: 'ease-out' },
+      );
+      bingoRowEl?.animate(
+        [{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }],
+        { duration: 320, easing: 'ease-out' },
+      );
+    }
     if (bingoMask === 0b11111) {
       bingoMask = 0;
       addPoints(250);
       addTime(2);
       addHype(32);
-      announce(`${say('rowComplete')} +250`);
+      if (bingoCountEl) bingoCountEl.textContent = '0 of 5';
+      announce('BINGO ROW! +250');
+      tell('Row complete: +250 points and +2 seconds. New row started.');
       sound.play.goal();
     } else if (kind === 'gold') {
-      tell(`Lucky Dauber! ${call} (+5)`);
+      tell(`Lucky Dauber! ${letter}! ${lit} of 5 balls`);
+    } else {
+      tell(`${letter}! ${lit} of 5 balls`);
     }
+    void call;
   }
   emitBurst(kind === 'gold' ? 32 : 11, kind === 'gold' ? GOLD : ICE, kind === 'gold' ? 2.1 : 1.6);
   sound.play.crystal(chain, kind === 'gold');
@@ -1276,6 +1316,7 @@ function start() {
   rider.position.x = 0;
   cameraX = 0;
   cameraLead = 0;
+  cameraLookOffset = 0;
   cameraHeight = groundHeight(0, 0); // start at crest height, never swoop up from below the board
   openDay(progress);
   run = {};
@@ -2226,6 +2267,7 @@ function poseRider(ease) {
 let cameraHeight = 0;
 let cameraX = 0;
 let cameraLead = 0;
+let cameraLookOffset = 0;
 let shakeTime = 0;
 function moveCamera(dt) {
   shake = Math.max(0, shake - dt * 1.6);
@@ -2248,10 +2290,17 @@ function moveCamera(dt) {
   flakes.position.x = x;
   const chaseX = x + Math.sin(shakeTime * 1.7) * power;
   const chaseY = cameraHeight + 3.1 + Math.sin(shakeTime * 2.3) * power;
-  const chaseZ = camera.aspect < 1 ? 7.2 : 5.05;
-  cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.6 : 1.7), 1 - Math.exp(-3.5 * dt));
-  const chaseLookX = x + cameraLead + THREE.MathUtils.clamp(curveShift(distance + 55, distance) * (camera.aspect < 1 ? 0.3 : 0.5), -7, 7);
-  const chaseLookY = cameraHeight + 1.0;
+  const tightHeight = window.innerHeight <= 300 && camera.aspect >= 1;
+  const chaseZ = camera.aspect < 1 ? 7.2 : tightHeight ? 5.7 : 5.05;
+  cameraLead = THREE.MathUtils.lerp(cameraLead, lean * (camera.aspect < 1 ? 0.45 : 0.85), 1 - Math.exp(-3.5 * dt));
+  // Look only a little way into the turn. Aiming 55 m ahead swung the
+  // camera up to 7 m sideways in bends, pushing Bertie to the frame edge
+  // and making it feel like the camera ran off to the right without her.
+  const lookTarget = cameraLead
+    + THREE.MathUtils.clamp(curveShift(distance + 30, distance) * 0.16, -1.5, 1.5);
+  cameraLookOffset = THREE.MathUtils.lerp(cameraLookOffset, lookTarget, 1 - Math.exp(-2.4 * dt));
+  const chaseLookX = x + cameraLookOffset;
+  const chaseLookY = cameraHeight + (tightHeight ? 0.45 : 1.0);
   const chaseLookZ = -6;
   const targetFov = baseFov + (calm || !playing ? 0 : (speed - 14) * 0.5 + (air?.big ? 4 : 0) + (rush > 0 ? 5 : 0) + (padBoost > 0 ? 5.5 : 0));
 
@@ -2338,7 +2387,7 @@ function moveCamera(dt) {
 
   camera.position.set(chaseX, chaseY, chaseZ);
   camera.lookAt(chaseLookX, chaseLookY, chaseLookZ);
-  if (!calm) camera.rotateZ(-cameraLead * 0.018);
+  if (!calm) camera.rotateZ(-cameraLead * 0.01);
   camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
 }
@@ -2366,6 +2415,7 @@ function showScore() {
   hud.classList.toggle('rush', rush > 0);
   put(hypeLabel, rush > 0 ? 'Second Wind!' : 'Second Wind');
   bingoCells.forEach((cell, i) => cell.classList.toggle('hit', (bingoMask & (1 << i)) !== 0));
+  if (bingoCountEl) put(bingoCountEl, `${[0,1,2,3,4].filter((i) => bingoMask & (1 << i)).length} of 5`);
   const nextCp = checkpoints.nextAt(distance);
   const remaining = Math.max(0, Math.round(FINISH_DISTANCE - distance));
   put(toFinishEl, nextCp ? `Shortcut: ${Math.max(0, Math.round(nextCp - distance))} m` : remaining > 0 ? `Bingo Hall: ${remaining} m` : 'BINGO HALL!');
@@ -2422,6 +2472,7 @@ if (import.meta.env.DEV) {
       sinceStart, cameraY: camera.position.y,
       cameraAboveSnow: camera.position.y - groundHeight(rider.position.x, -distance),
       screenY: rider.getWorldPosition(new THREE.Vector3()).project(camera).y,
+      bingoMask, bingoLit: [0,1,2,3,4].filter((i) => bingoMask & (1 << i)).length, cameraLookOffset,
       riderZ: rider.position.z, riderVisible: rider.visible,
       hype, rush, shield, intro: introT, introBurstDone, zone: zoneNow.name, crystals: run.crystals ?? 0, bank: progress.crystals,
       items: items.list(distance),
@@ -2435,9 +2486,10 @@ if (import.meta.env.DEV) {
     fillHype: () => addHype(100),
     sayClip: sound.speakClip,
     giveShield: () => { shield = true; },
+    collectBall: () => collect('crystal'),
     zones: () => ZONES.map((zone) => zone.name),
     measureSound: sound.measureSound,
-    look: { THREE, renderer, scene, sun },
+    look: { THREE, renderer, scene, sun, camera, rider },
   };
 }
 

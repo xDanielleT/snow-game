@@ -311,6 +311,19 @@ function groundHeight(x, along) {
   return hillHeight(x, along) + (u === null ? 0 : rampProfile(u));
 }
 
+// The hall floor is flat at the facade height. Terrain bumps keep
+// rolling underneath it, so without this Bertie sinks into the floor
+// inside. Blend her board onto the hall floor through the doors.
+function hallFloorHeight() {
+  return hillHeight(0, -FINISH_DISTANCE) + 0.16;
+}
+function rideGroundHeight(x, atDistance) {
+  const ground = groundHeight(x, -atDistance);
+  if (atDistance < FINISH_DISTANCE - 14) return ground;
+  const t = THREE.MathUtils.smoothstep(atDistance, FINISH_DISTANCE - 14, FINISH_DISTANCE + 2);
+  return THREE.MathUtils.lerp(ground, Math.max(ground, hallFloorHeight()), t);
+}
+
 const RAMP_ROWS = 14;
 function makeRamps() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
@@ -2018,9 +2031,9 @@ function step(dt) {
 
     if (!playing) {
       // Crossed finish line this step
-      riderHeight = groundHeight(rider.position.x, -distance);
+      riderHeight = rideGroundHeight(rider.position.x, distance);
     } else if (recoverTime > 0) {
-      riderHeight = groundHeight(rider.position.x, -distance);
+      riderHeight = rideGroundHeight(rider.position.x, distance);
       animate('Idle');
     } else if (grind) {
       updateGrind(dt, steer);
@@ -2033,7 +2046,7 @@ function step(dt) {
       else if (jumpWish && now === null) launch(false);
       if (jumpWish && now !== null) rampBoost = true; // jumping on a ramp adds height at the lip
       if (now === null) rampBoost = false;
-      if (!air) riderHeight = groundHeight(rider.position.x, -distance);
+      if (!air) riderHeight = rideGroundHeight(rider.position.x, distance);
       const rail = !air && rails.under(rider.position.x, -distance, 0.6);
       if (rail) startGrind(rail);
       else if (!air) startGroundTrick(slideLock ? null : readSlide(), dt);
@@ -2063,7 +2076,7 @@ function step(dt) {
       }
       speed = dt > 0 ? Math.max(0, (distance - before) / dt) : 0;
       rider.position.x = THREE.MathUtils.lerp(arrival.fromX, arrival.toX, glide);
-      riderHeight = groundHeight(rider.position.x, -distance);
+      riderHeight = rideGroundHeight(rider.position.x, distance);
       if (u >= 1) {
         arrival.stopped = true;
         distance = HALL_STOP_DISTANCE;
@@ -2078,7 +2091,7 @@ function step(dt) {
       // Stopped inside: hold on the interior before the panel arrives
       distance = HALL_STOP_DISTANCE;
       speed = 0;
-      riderHeight = groundHeight(rider.position.x, -distance);
+      riderHeight = rideGroundHeight(rider.position.x, distance);
       arrival.revealT += dt;
       if (!arrival.endingSaid && arrival.revealT >= 1.5) {
         arrival.endingSaid = true;
@@ -2093,7 +2106,7 @@ function step(dt) {
     speed *= Math.exp(-4 * dt);
     distance += speed * dt;
     if (finished) distance = Math.min(distance, HALL_STOP_DISTANCE); // never past the hall
-    riderHeight = THREE.MathUtils.lerp(riderHeight, groundHeight(x, -distance), ease);
+    riderHeight = THREE.MathUtils.lerp(riderHeight, rideGroundHeight(x, distance), ease);
   }
 
   for (const tree of trees) {
@@ -2234,7 +2247,7 @@ function poseRider(ease) {
   const along = -distance;
   const u = air ? null : rampProgress(x, along);
   let pitch = 0;
-  if (!air) pitch = -Math.atan((hillHeight(x, along + 0.6) - hillHeight(x, along - 0.6)) / 1.2);
+  if (!air && distance < FINISH_DISTANCE - 4) pitch = -Math.atan((hillHeight(x, along + 0.6) - hillHeight(x, along - 0.6)) / 1.2);
   if (u !== null) pitch += Math.atan((RAMP.height * 1.6 * u ** 0.6) / RAMP.length);
   rider.position.y = riderHeight;
   rider.rotation.x = THREE.MathUtils.lerp(rider.rotation.x, pitch, ease);
@@ -2258,7 +2271,7 @@ function poseRider(ease) {
   body.rotation.set(air ? air.flip : leftoverFlip, (air ? air.spin : leftoverSpin) + grindTurn, 0);
   body.scale.y = 1 - Math.sin(squash * Math.PI) * 0.16;
 
-  const ground = groundHeight(x, along);
+  const ground = rideGroundHeight(x, distance);
   blob.visible = Boolean(air);
   blob.position.set(x, ground + 0.06, 0);
   blob.scale.setScalar(1 / (1 + (riderHeight - ground) * 0.25));

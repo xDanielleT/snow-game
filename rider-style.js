@@ -3,8 +3,7 @@
 // woman, warm brown skin, big joyful smile, hoop earring, very long wavy
 // silver hair under a plum beanie, goggles pushed up with a pink lens,
 // teal jacket with cream sleeves and plum bands, black gloves, charcoal
-// baggy snow pants, black boots with light soles, mountain-painted board
-// with subtle front-door cues (knob, hinges, wreath, number 42).
+// baggy snow pants, black boots with light soles, front door she rides (knob, hinges, wreath, number 42), no snowboard.
 import * as THREE from 'three';
 
 function rgbToHsl(r, g, b) {
@@ -143,101 +142,67 @@ function recolorRiderTexture(material) {
 }
 
 function makeDoorTexture() {
-  // Mountain and pine painting in plum, teal, and cream, like the
-  // reference board, with subtle front-door cues for the story:
-  // a small brass 42 plaque and faint panel lines under the paint.
+  // Her actual front door, not a snowboard: plum painted panels, wood
+  // grain, brass 42 plaque. No mountain board art, no bindings.
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   ctx.scale(2, 2);
-  const sky = ctx.createLinearGradient(0, 0, 0, 512);
-  sky.addColorStop(0, '#7a2a5c');
-  sky.addColorStop(0.45, '#0e6b73');
-  sky.addColorStop(1, '#123a4a');
-  ctx.fillStyle = sky;
+  const paint = ctx.createLinearGradient(0, 0, 256, 0);
+  paint.addColorStop(0, '#5c173c');
+  paint.addColorStop(0.5, '#7a214f');
+  paint.addColorStop(1, '#571536');
+  ctx.fillStyle = paint;
   ctx.fillRect(0, 0, 256, 512);
-  const ridge = (base, peak, color, seed) => {
-    ctx.fillStyle = color;
+  // Wood grain streaks
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 47) % 256;
+    ctx.strokeStyle = i % 3 ? 'rgba(30,8,22,0.18)' : 'rgba(255,190,220,0.10)';
+    ctx.lineWidth = 1 + (i % 3);
     ctx.beginPath();
-    ctx.moveTo(0, base);
-    for (let x = 0; x <= 256; x += 16) {
-      const y = base - peak * (0.45 + 0.55 * Math.abs(Math.sin(seed + x * 0.021)));
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(256, 512);
-    ctx.lineTo(0, 512);
-    ctx.closePath();
-    ctx.fill();
-  };
-  // Low sun glow over the peaks
-  const sunGlow = ctx.createRadialGradient(190, 96, 4, 190, 96, 120);
-  sunGlow.addColorStop(0, 'rgba(255, 236, 190, 0.95)');
-  sunGlow.addColorStop(0.25, 'rgba(255, 205, 140, 0.55)');
-  sunGlow.addColorStop(1, 'rgba(255, 205, 140, 0)');
-  ctx.fillStyle = sunGlow;
-  ctx.fillRect(0, 0, 256, 300);
-  ctx.fillStyle = '#fff3d6';
-  ctx.beginPath(); ctx.arc(190, 96, 17, 0, Math.PI * 2); ctx.fill();
-  ridge(210, 130, '#f2e8d5', 1.3); // snowy cream peaks
-  ridge(252, 96, '#cbb8d8', 7.7); // lavender mid ridge
-  ridge(300, 110, '#5c2150', 4.1); // plum ridge
-  ridge(410, 90, '#0b4a52', 2.2); // teal ridge
-  ridge(512, 70, '#e8dcc4', 5.6); // cream snowfield
-  // Pine silhouettes along the ridges
-  ctx.fillStyle = '#0a2e33';
-  const pine = (x, y, hgt) => {
-    ctx.beginPath();
-    ctx.moveTo(x, y - hgt);
-    ctx.lineTo(x - hgt * 0.28, y);
-    ctx.lineTo(x + hgt * 0.28, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(x - 2, y, 4, hgt * 0.18);
-  };
-  for (let i = 0; i < 64; i++) {
-    const x = 8 + ((i * 83) % 240);
-    const y = 226 + ((i * 57) % 210);
-    pine(x, y, 18 + (i % 5) * 8);
-  }
-  // Snow speckle and wind streaks over the painting
-  ctx.fillStyle = 'rgba(255, 252, 244, 0.5)';
-  for (let i = 0; i < 260; i++) {
-    const x = (i * 137) % 256;
-    const y = (i * 211) % 512;
-    ctx.fillRect(x, y, 2, 2);
-  }
-  ctx.strokeStyle = 'rgba(255, 252, 244, 0.22)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 14; i++) {
-    const y = 60 + i * 34;
-    ctx.beginPath();
-    ctx.moveTo(10 + (i % 4) * 30, y);
-    ctx.quadraticCurveTo(128, y - 14, 246, y + 6);
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 6, 150, x - 6, 330, x + 3, 512);
     ctx.stroke();
   }
-  // Faint door panel lines under the paint
-  ctx.strokeStyle = 'rgba(20, 8, 18, 0.28)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(28, 36, 88, 176);
-  ctx.strokeRect(140, 36, 88, 176);
-  ctx.strokeRect(28, 286, 88, 188);
-  ctx.strokeRect(140, 286, 88, 188);
-  // Small brass house-number plaque, a quiet door cue
+  // Raised door panels with bevel highlight and shadow
+  const panel = (x, y, w, h) => {
+    ctx.fillStyle = 'rgba(255,200,230,0.16)';
+    ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
+    ctx.fillStyle = '#4a1230';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#83265a';
+    ctx.fillRect(x + 10, y + 10, w - 20, h - 20);
+    ctx.strokeStyle = 'rgba(20,5,16,0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 10, y + 10, w - 20, h - 20);
+  };
+  panel(28, 30, 88, 190);
+  panel(140, 30, 88, 190);
+  panel(28, 292, 88, 190);
+  panel(140, 292, 88, 190);
+  // Centre stile and rails
+  ctx.fillStyle = 'rgba(20,5,16,0.35)';
+  ctx.fillRect(122, 0, 12, 512);
+  ctx.fillRect(0, 238, 256, 16);
+  // Brass house-number plaque
   ctx.fillStyle = '#e8b638';
-  ctx.fillRect(104, 232, 48, 32);
+  ctx.fillRect(102, 258, 52, 34);
   ctx.strokeStyle = '#5c3a0e';
   ctx.lineWidth = 2;
-  ctx.strokeRect(104, 232, 48, 32);
+  ctx.strokeRect(102, 258, 52, 34);
   ctx.fillStyle = '#1f140a';
-  ctx.font = '700 20px Georgia, serif';
+  ctx.font = '700 21px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('42', 128, 249);
-  // Dark edge rails
-  ctx.fillStyle = '#1c1420';
-  ctx.fillRect(0, 0, 10, 512);
-  ctx.fillRect(246, 0, 10, 512);
+  ctx.fillText('42', 128, 276);
+  // Snow dusting along the bottom edge from the ride
+  ctx.fillStyle = 'rgba(240,248,255,0.55)';
+  for (let i = 0; i < 70; i++) {
+    ctx.beginPath();
+    ctx.arc((i * 61) % 256, 492 + (i % 5) * 4, 3 + (i % 4), 0, Math.PI * 2);
+    ctx.fill();
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -250,6 +215,9 @@ export function styleRider(model) {
   let boardBone = null;
   const handBones = [];
   const upperArmBones = [];
+  const forearmBones = [];
+  const thighBones = [];
+  const shinBones = [];
   const footBones = [];
   model.traverse((node) => {
     if (node.isBone) {
@@ -259,6 +227,9 @@ export function styleRider(model) {
       if (/^Snowboard(_\d+)?$/i.test(node.name)) boardBone = node;
       if (/^hand\.[LR](_\d+)?$/i.test(node.name)) handBones.push(node);
       if (/^upper_?arm\.?[LR](_\d+)?$/i.test(node.name)) upperArmBones.push(node);
+      if (/^forearm\.?[LR](_\d+)?$/i.test(node.name)) forearmBones.push(node);
+      if (/^thigh\.?[LR](_\d+)?$/i.test(node.name)) thighBones.push(node);
+      if (/^shin\.?[LR](_\d+)?$/i.test(node.name)) shinBones.push(node);
       if (/^foot\.[LR](_\d+)?$/i.test(node.name)) footBones.push(node);
     }
     if (node.isMesh && node.name === 'Object_9') {
@@ -278,10 +249,9 @@ export function styleRider(model) {
     doorGroup.name = 'FrontDoorBoard';
     const doorMat = new THREE.MeshStandardMaterial({ map: makeDoorTexture(), roughness: 0.62, metalness: 0.08 });
     const brassMat = new THREE.MeshStandardMaterial({ color: '#f2be35', roughness: 0.25, metalness: 0.88 });
-    const darkStrap = new THREE.MeshStandardMaterial({ color: '#241a28', roughness: 0.7 });
-
+    
     // Door slab: aligned along the board's X axis (Snowboard bone faces sideways in rest pose)
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.075, 0.56), doorMat);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.09, 0.7), doorMat);
     slab.position.set(0, 0.04, 0);
     slab.castShadow = true;
     slab.receiveShadow = true;
@@ -300,16 +270,10 @@ export function styleRider(model) {
     // Three brass door hinges along the opposite edge (still bent from ripping it off the doorframe!)
     for (const hx of [-0.56, 0, 0.56]) {
       const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.06), brassMat);
-      hinge.position.set(hx, 0.06, -0.285);
+      hinge.position.set(hx, 0.06, -0.355);
       doorGroup.add(hinge);
     }
 
-    // Dark edge rails, like the reference board
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.085, 0.045), darkStrap);
-      rail.position.set(0, 0.045, side * 0.285);
-      doorGroup.add(rail);
-    }
     // Her front-door wreath, still riding along near the nose
     const wreath = new THREE.Mesh(
       new THREE.TorusGeometry(0.13, 0.038, 8, 20),
@@ -326,19 +290,6 @@ export function styleRider(model) {
       berry.position.set(0.58 + Math.cos(a) * 0.13, 0.135, Math.sin(a) * 0.13);
       doorGroup.add(berry);
     }
-    // Two boot bindings bolted across the door: base plate, highback, strap
-    for (const bx of [-0.26, 0.28]) {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.38), darkStrap);
-      base.position.set(bx, 0.095, 0);
-      const highback = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.17, 0.035), darkStrap);
-      highback.position.set(bx, 0.17, -0.18);
-      highback.rotation.x = -0.22;
-      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 8, 14, Math.PI), darkStrap);
-      strap.position.set(bx, 0.12, 0.02);
-      strap.rotation.y = Math.PI / 2;
-      doorGroup.add(base, highback, strap);
-    }
-
     boardBone.add(doorGroup);
   }
 
@@ -359,11 +310,17 @@ export function styleRider(model) {
   // goggles pushed up: black strap, pink reflective lens above her brow
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.124, 0.015, 10, 24),
     new THREE.MeshStandardMaterial({ color: '#6d1a46', roughness: 0.85 }));
-  cuff.position.set(0, 0.098, -0.008);
+  cuff.position.set(0, 0.104, -0.008);
   cuff.scale.set(1, 1, 0.82);
   cuff.rotation.x = Math.PI / 2 - 0.12;
   cuff.castShadow = true;
   accessories.add(cuff);
+  const beanieDome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 14),
+    new THREE.MeshStandardMaterial({ color: '#7a214f', roughness: 0.92 }));
+  beanieDome.scale.set(1, 0.78, 0.9);
+  beanieDome.position.set(0, 0.145, -0.012);
+  beanieDome.castShadow = true;
+  accessories.add(beanieDome);
   const goggleStrap = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.011, 8, 24),
     new THREE.MeshStandardMaterial({ color: '#16121a', roughness: 0.7 }));
   goggleStrap.position.set(0, 0.195, -0.015);
@@ -371,18 +328,18 @@ export function styleRider(model) {
   accessories.add(goggleStrap);
   const lens = new THREE.Mesh(new THREE.SphereGeometry(0.092, 18, 12),
     new THREE.MeshStandardMaterial({ color: '#f06ba8', roughness: 0.1, metalness: 0.85, emissive: '#8a2a5c', emissiveIntensity: 0.45 }));
-  lens.scale.set(1.35, 0.52, 0.42);
-  lens.position.set(0, 0.232, 0.098);
+  lens.scale.set(1.05, 0.4, 0.34);
+  lens.position.set(0, 0.232, 0.082);
   lens.rotation.x = -0.42;
   lens.castShadow = true;
   const lensFrame = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.011, 8, 24),
     new THREE.MeshStandardMaterial({ color: '#241a28', roughness: 0.5 }));
-  lensFrame.scale.set(1.35, 0.52, 1);
+  lensFrame.scale.set(1.05, 0.4, 1);
   lensFrame.position.copy(lens.position);
   lensFrame.rotation.x = -0.42;
   const lensShine = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.02),
     new THREE.MeshBasicMaterial({ color: '#fff0f6', transparent: true, opacity: 0.75 }));
-  lensShine.position.set(-0.03, 0.248, 0.142);
+  lensShine.position.set(-0.03, 0.252, 0.126);
   lensShine.rotation.set(-0.42, 0, -0.35);
   accessories.add(lens, lensFrame, lensShine);
 
@@ -408,19 +365,19 @@ export function styleRider(model) {
   const hairLocks = [];
   // One wavy strand: a thin tube following an S-curve, so locks have
   // round volume and wave like the reference instead of flat ribbons.
-  function makeHairLock(length, radius, phase, matIndex, waveAmp = 0.05) {
+  function makeHairLock(length, radius, phase, matIndex, waveAmp = 0.12) {
     const points = [];
     const segments = 9;
     for (let seg = 0; seg <= segments; seg++) {
       const t = seg / segments;
       points.push(new THREE.Vector3(
-        Math.sin(t * 7.2 + phase) * waveAmp * (0.25 + t),
+        Math.sin(t * 10.5 + phase) * waveAmp * (0.35 + t * 0.9),
         -length * t,
-        -Math.sin(t * Math.PI * 0.62) * 0.07 + Math.cos(t * 6.1 + phase) * 0.016 * t,
+        -Math.sin(t * Math.PI * 0.62) * 0.055 + Math.cos(t * 7.3 + phase) * 0.034 * t,
       ));
     }
     const curve = new THREE.CatmullRomCurve3(points);
-    const geo = new THREE.TubeGeometry(curve, 20, radius, 5, false);
+    const geo = new THREE.TubeGeometry(curve, 24, radius, 7, false);
     const lock = new THREE.Mesh(geo, hairMats[matIndex % hairMats.length]);
     lock.castShadow = true;
     lock.frustumCulled = false;
@@ -430,27 +387,34 @@ export function styleRider(model) {
     group.add(lock, tip);
     return group;
   }
-  // Back and sides: many thin strands for volume
-  for (let i = -11; i <= 11; i++) {
-    const a = i * 0.155;
+  // Soft hair mass behind the locks so gaps do not read as a cage
+  const hairMass = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 14),
+    new THREE.MeshStandardMaterial({ color: '#aeb9c8', roughness: 0.72 }));
+  hairMass.scale.set(0.9, 2.15, 0.44);
+  hairMass.position.set(0, -0.31, -0.17);
+  hairMass.castShadow = true;
+  accessories.add(hairMass);
+  // Back and sides: thick wavy locks over the mass
+  for (let i = -8; i <= 8; i++) {
+    const a = i * 0.2;
     const pivot = new THREE.Group();
     pivot.name = 'BertieHairLock';
     pivot.position.set(Math.sin(a) * 0.142, 0.055, -Math.cos(a) * 0.142);
     pivot.rotation.y = -a;
-    const centre = 1 - Math.abs(i) / 12;
+    const centre = 1 - Math.abs(i) / 9;
     const vary = 0.92 + 0.16 * Math.abs(Math.sin(i * 2.7));
-    pivot.add(makeHairLock((0.98 + centre * 0.42) * vary, 0.0095 + centre * 0.003, i * 1.37, Math.abs(i)));
+    pivot.add(makeHairLock((0.82 + centre * 0.28) * vary, 0.019 + centre * 0.006, i * 1.37, Math.abs(i)));
     accessories.add(pivot);
     hairLocks.push({ pivot, phase: i * 1.37, side: Math.sign(i) });
   }
   // Front locks over her shoulders and chest, like the reference photo
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 4; k++) {
       const pivot = new THREE.Group();
       pivot.name = 'BertieHairLockFront';
-      pivot.position.set(side * (0.128 + k * 0.016), 0.05, 0.075 - k * 0.03);
-      pivot.rotation.y = side * (0.35 + k * 0.16);
-      pivot.add(makeHairLock(1.18 - k * 0.07, 0.009, side * 2.1 + k * 1.63, k + (side > 0 ? 1 : 3), 0.042));
+      pivot.position.set(side * (0.165 + k * 0.016), 0.05, 0.03 - k * 0.035);
+      pivot.rotation.y = side * (0.55 + k * 0.16);
+      pivot.add(makeHairLock(0.84 - k * 0.05, 0.015, side * 2.1 + k * 1.63, k + (side > 0 ? 1 : 3), 0.13));
       accessories.add(pivot);
       hairLocks.push({ pivot, phase: side * 2.1 + k * 1.63, side, front: true });
     }
@@ -458,22 +422,22 @@ export function styleRider(model) {
 
   // 3. Warm deep-brown lower face + berry lipstick + gold hoop earrings
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), skinMat);
-  face.position.set(0, 0.025, 0.088);
-  face.scale.set(0.92, 0.94, 0.86);
+  face.position.set(0, 0.02, 0.062);
+  face.scale.set(0.88, 0.92, 0.78);
   accessories.add(face);
 
   // Big joyful smile: white teeth inside a berry lip arc
   const teeth = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8),
     new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.3 }));
-  teeth.position.set(0, -0.02, 0.186);
-  teeth.scale.set(1.45, 0.34, 0.32);
-  const lipArc = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 8, 18, Math.PI), lipMat);
-  lipArc.position.set(0, -0.012, 0.19);
+  teeth.position.set(0, -0.024, 0.158);
+  teeth.scale.set(1.15, 0.26, 0.26);
+  const lipArc = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.0075, 8, 18, Math.PI), lipMat);
+  lipArc.position.set(0, -0.016, 0.162);
   lipArc.rotation.z = Math.PI;
   lipArc.scale.set(1.3, 0.72, 1);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8),
     new THREE.MeshStandardMaterial({ color: '#63381e', roughness: 0.6 }));
-  nose.position.set(0, 0.018, 0.196);
+  nose.position.set(0, 0.014, 0.166);
   nose.scale.set(1.1, 0.8, 0.7);
   accessories.add(teeth, lipArc, nose);
 
@@ -481,34 +445,34 @@ export function styleRider(model) {
   // Her teal goggles already ride pushed up on the beanie.
   const eyeBand = new THREE.Mesh(new THREE.SphereGeometry(0.104, 16, 12),
     new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.58, emissive: '#2e1609', emissiveIntensity: 0.38 }));
-  eyeBand.position.set(0, 0.078, 0.1);
-  eyeBand.scale.set(1.02, 0.58, 0.82);
+  eyeBand.position.set(0, 0.072, 0.078);
+  eyeBand.scale.set(0.96, 0.52, 0.74);
   accessories.add(eyeBand);
 
-  const cheekMat = new THREE.MeshStandardMaterial({ color: '#8f5230', roughness: 0.7 });
+  const cheekMat = new THREE.MeshStandardMaterial({ color: '#96582f', roughness: 0.75 });
   const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.3 });
   const irisMat = new THREE.MeshStandardMaterial({ color: '#1c1008', roughness: 0.25 });
   const browMat = new THREE.MeshStandardMaterial({ color: '#4a423c', roughness: 0.7 });
   for (const side of [-1, 1]) {
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), cheekMat);
-    cheek.position.set(side * 0.07, -0.012, 0.166);
-    cheek.scale.set(1.15, 0.6, 0.16);
+    cheek.position.set(side * 0.066, -0.014, 0.14);
+    cheek.scale.set(1.05, 0.52, 0.1);
     accessories.add(cheek);
     // Big readable eyes behind the gold rims
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), eyeWhiteMat);
-    eye.position.set(side * 0.052, 0.07, 0.192);
-    eye.scale.set(1.45, 0.78, 0.5);
+    eye.position.set(side * 0.05, 0.068, 0.162);
+    eye.scale.set(1.35, 0.78, 0.42);
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0078, 10, 8), irisMat);
-    iris.position.set(side * 0.052, 0.07, 0.204);
+    iris.position.set(side * 0.05, 0.068, 0.172);
     iris.scale.set(1, 1, 0.5);
     const sparkle = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 6, 6), eyeWhiteMat);
-    sparkle.position.set(side * 0.052 + 0.004, 0.078, 0.21);
+    sparkle.position.set(side * 0.05 + 0.004, 0.076, 0.178);
     const lid = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0038, 6, 12, Math.PI), browMat);
-    lid.position.set(side * 0.052, 0.073, 0.196);
+    lid.position.set(side * 0.05, 0.076, 0.166);
     lid.scale.set(1.3, 0.62, 1);
     accessories.add(eye, iris, sparkle, lid);
-    const brow = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0042, 6, 12, Math.PI * 0.8), browMat);
-    brow.position.set(side * 0.052, 0.118, 0.188);
+    const brow = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 6, 12, Math.PI * 0.8), browMat);
+    brow.position.set(side * 0.05, 0.098, 0.162);
     brow.rotation.z = Math.PI * 0.1 + side * -0.08;
     brow.scale.set(1.25, 0.55, 1);
     accessories.add(brow);
@@ -533,67 +497,105 @@ export function styleRider(model) {
     hand.add(mitten, mCuff);
   }
   const bootMat = new THREE.MeshStandardMaterial({ color: '#17141a', roughness: 0.55 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: '#e8dcc4', roughness: 0.7 });
   for (const foot of footBones) {
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 0.3), bootMat);
-    boot.position.set(0, 0.01, 0.05);
+    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 6, 12), bootMat);
+    boot.rotation.x = Math.PI / 2;
+    boot.scale.set(1, 1, 0.82);
+    boot.position.set(0, 0.015, 0.055);
     boot.castShadow = true;
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.32), new THREE.MeshStandardMaterial({ color: '#e8dcc4', roughness: 0.7 }));
-    sole.position.set(0, -0.045, 0.05);
-    foot.add(boot, sole);
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.066, 12, 10), bootMat);
+    toe.scale.set(1, 0.78, 1.05);
+    toe.position.set(0, -0.005, 0.165);
+    const cuffBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.078, 0.11, 14), bootMat);
+    cuffBoot.position.set(0, 0.085, -0.015);
+    const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.19, 4, 10), soleMat);
+    sole.rotation.x = Math.PI / 2;
+    sole.scale.set(1.12, 1, 0.34);
+    sole.position.set(0, -0.052, 0.06);
+    foot.add(boot, toe, cuffBoot, sole);
   }
 
-  // Puffy worn jacket shell over the torso: teal body, plum zipper and
-  // collar, zip pockets, hem band. The painted texture alone read
-  // skin-tight; this gives her coat volume like the reference.
+  // Rounded snowboarder proportions like the T-pose reference, in
+  // Bertie's colors: lathe-profile puffy jacket with tapered waist and
+  // hem, rounded shoulders, capsule sleeves, baggy capsule snow pants.
+  // No helmet: plum beanie and pink goggles above stay hers.
   if (chestBone) {
     const jacket = new THREE.Group();
     jacket.name = 'BertieJacket';
     const tealMat = new THREE.MeshStandardMaterial({ color: '#0e6b73', roughness: 0.82 });
+    const tealDark = new THREE.MeshStandardMaterial({ color: '#0a545c', roughness: 0.85 });
     const plumMat = new THREE.MeshStandardMaterial({ color: '#6d1a46', roughness: 0.8 });
     const creamMat = new THREE.MeshStandardMaterial({ color: '#f2e8d5', roughness: 0.85 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 14), tealMat);
-    body.scale.set(1.12, 1.38, 0.82);
-    body.position.set(0, -0.02, 0.01);
+    const charcoalMat = new THREE.MeshStandardMaterial({ color: '#2c2e34', roughness: 0.88 });
+    const profile = [
+      [0.02, -0.34], [0.14, -0.335], [0.19, -0.30], [0.2, -0.22],
+      [0.175, -0.10], [0.185, 0.02], [0.21, 0.13], [0.2, 0.21],
+      [0.165, 0.275], [0.115, 0.315], [0.07, 0.33],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 24), tealMat);
+    body.scale.set(1.05, 1, 0.76);
+    body.position.set(0, -0.01, 0.005);
     body.castShadow = true;
     jacket.add(body);
-    // Quilted horizontal puff bands
-    for (let i = 0; i < 3; i++) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.205 - i * 0.012, 0.016, 8, 22), tealMat);
-      band.rotation.x = Math.PI / 2;
-      band.scale.set(1.12, 0.82, 1);
-      band.position.set(0, 0.14 - i * 0.15, 0.01);
-      jacket.add(band);
+    // Soft quilt seams following the lathe radius, not cage rings
+    for (const [y, r] of [[0.16, 0.206], [0.02, 0.187], [-0.13, 0.18], [-0.25, 0.196]]) {
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 6, 28), tealDark);
+      seam.rotation.x = Math.PI / 2;
+      seam.scale.set(1.05, 0.76, 1);
+      seam.position.set(0, y, 0.005);
+      jacket.add(seam);
     }
-    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.52, 0.014), plumMat);
-    zipper.position.set(0, -0.01, 0.178);
-    const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.055, 0.016),
+    const zipper = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.5, 4, 8), plumMat);
+    zipper.scale.set(1, 1, 0.55);
+    zipper.position.set(0, -0.01, 0.156);
+    zipper.rotation.x = 0.06;
+    const zipPull = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.035, 4, 8),
       new THREE.MeshStandardMaterial({ color: '#c8ccd4', roughness: 0.35, metalness: 0.7 }));
-    zipPull.position.set(0, 0.17, 0.186);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.032, 8, 18), plumMat);
-    collar.rotation.x = Math.PI / 2 - 0.25;
-    collar.position.set(0, 0.27, 0.03);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.024, 8, 22), tealMat);
-    hem.rotation.x = Math.PI / 2;
-    hem.scale.set(1.12, 0.82, 1);
-    hem.position.set(0, -0.29, 0.01);
-    jacket.add(zipper, zipPull, collar, hem);
+    zipPull.position.set(0, 0.18, 0.164);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.028, 10, 20), plumMat);
+    collar.rotation.x = Math.PI / 2 - 0.22;
+    collar.scale.set(1, 0.85, 1);
+    collar.position.set(0, 0.305, 0.025);
+    jacket.add(zipper, zipPull, collar);
     for (const side of [-1, 1]) {
-      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.018, 0.014), creamMat);
-      pocket.position.set(side * 0.13, -0.17, 0.15);
-      pocket.rotation.z = side * 0.5;
+      const pocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.075, 4, 8), creamMat);
+      pocket.position.set(side * 0.115, -0.18, 0.132);
+      pocket.rotation.z = side * 0.85;
       jacket.add(pocket);
     }
     chestBone.add(jacket);
-    // Cream puff sleeves with plum bands on the upper arms
+    // Puffy capsule sleeves: cream upper, plum band, cream forearm
     for (const arm of upperArmBones) {
-      const sleeve = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), creamMat);
-      sleeve.scale.set(1, 1.7, 1);
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.14, 6, 14), creamMat);
+      sleeve.position.set(0, -0.1, 0);
+      sleeve.castShadow = true;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.074, 0.05, 16), plumMat);
+      band.position.set(0, -0.205, 0);
+      arm.add(sleeve, band);
+    }
+    for (const arm of forearmBones) {
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.13, 6, 14), creamMat);
       sleeve.position.set(0, -0.09, 0);
       sleeve.castShadow = true;
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.02, 8, 16), plumMat);
-      band.rotation.x = Math.PI / 2;
-      band.position.set(0, -0.19, 0);
-      arm.add(sleeve, band);
+      const cuffSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.055, 0.045, 14), tealMat);
+      cuffSleeve.position.set(0, -0.195, 0);
+      arm.add(sleeve, cuffSleeve);
+    }
+    // Baggy rounded snow pants over thighs and shins
+    for (const leg of thighBones) {
+      const pant = new THREE.Mesh(new THREE.CapsuleGeometry(0.086, 0.17, 6, 14), charcoalMat);
+      pant.position.set(0, -0.13, 0);
+      pant.castShadow = true;
+      leg.add(pant);
+    }
+    for (const leg of shinBones) {
+      const pant = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.16, 6, 14), charcoalMat);
+      pant.position.set(0, -0.12, 0);
+      pant.castShadow = true;
+      const hemPant = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.082, 0.055, 14), charcoalMat);
+      hemPant.position.set(0, -0.245, 0);
+      leg.add(pant, hemPant);
     }
   }
 
